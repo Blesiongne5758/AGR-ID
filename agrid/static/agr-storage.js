@@ -48,25 +48,33 @@ async function agrUpload(file, category, onProgress) {
   const v = validateFile(file, category);
   if (!v.ok) throw new Error(v.error);
 
-  const t = await AGRApi.ticket({ category, filename: file.name, size: file.size, mime: file.type });
-  if (!t.ok) throw new Error(t.error || 'Gagal meminta tiket upload.');
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('category', category);
 
-  // PUT langsung ke object storage (S3/Spaces/MinIO atau endpoint demo)
-  await new Promise((resolve, reject) => {
+  const res = await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open(t.method || 'PUT', t.upload_url, true);
-    Object.entries(t.required_headers || {}).forEach(([k, val]) => xhr.setRequestHeader(k, val));
+    xhr.open('POST', '/api/v1/storage/upload', true);
     xhr.upload.onprogress = e => onProgress && e.lengthComputable &&
       onProgress(Math.round(e.loaded / e.total * 100));
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('Bucket menolak upload (' + xhr.status + ').'));
-    xhr.onerror = () => reject(new Error('Jaringan gagal saat direct upload.'));
-    xhr.send(file);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { resolve(JSON.parse(xhr.responseText)); } catch (e) { reject(new Error('Respons server storage tidak valid.')); }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText);
+          reject(new Error(err.error || 'Upload storage gagal (' + xhr.status + ').'));
+        } catch (_) {
+          reject(new Error('Upload storage gagal (' + xhr.status + ').'));
+        }
+      }
+    };
+    xhr.onerror = () => reject(new Error('Jaringan gagal saat upload ke storage instabox.'));
+    xhr.send(fd);
   });
 
-  const f = await AGRApi.finalize({ category, key: t.key, mime: file.type });
-  if (!f.ok) { try { await fetch(t.upload_url, { method: 'DELETE' }); } catch (e) {} throw new Error(f.error || 'Verifikasi server gagal.'); }
-  f.bucket_key = t.key;
-  return f;
+  if (!res.ok) throw new Error(res.error || 'Gagal menyimpan ke storage.');
+  return res;
 }
 
 /** Bind sebuah <input type=file> ke slot hasil (hidden input + preview). */
@@ -181,9 +189,7 @@ async function cloudUpload(file, category, onProgress) {
   };
 }
 
-/* agrCloud-aware uploader: pakai Cloudinary bila aktif, fallback S3 presigned. */
+/* agrUploadAny: selalu gunakan storage utama instabox VPS MinIO */
 async function agrUploadAny(file, category, onProgress) {
-  const cfgj = await agrConfig();
-  if (cfgj && cfgj.ok && cfgj.cloudinary && cfgj.cloudinary.enabled) return cloudUpload(file, category, onProgress);
   return agrUpload(file, category, onProgress);
 }

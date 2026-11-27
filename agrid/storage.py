@@ -135,7 +135,7 @@ class _S3Provider:
         import boto3
         from botocore.config import Config as BotoConfig
         kw = dict(region_name=S3_REGION,
-                  config=BotoConfig(signature_version="s3v4"))
+                  config=BotoConfig(signature_version="s3v4", s3={"addressing_style": "path"}))
         if S3_ENDPOINT:
             kw["endpoint_url"] = S3_ENDPOINT
         if S3_ACCESS_KEY:
@@ -192,6 +192,8 @@ PROVIDER_NAME, PROVIDER = _build_provider()
 # ---------------------------------------------------------------------------
 def public_url(key):
     """URL publik final — lewat CDN/transform service bila aktif."""
+    if CDN_BASE:
+        return f"{CDN_BASE.rstrip('/')}/{key}"
     if CLOUDINARY_URL:
         cfg = re.match(r"cloudinary://(?P<api>[^@]+)@(?P<cloud>[^.]+)", CLOUDINARY_URL)
         if cfg:                                     # signed fetch sederhana
@@ -199,9 +201,9 @@ def public_url(key):
             return base + f"{BUCKET_PUBLIC}/{key}"
     if IMAGEKIT_URLBASE:
         return f"{IMAGEKIT_URLBASE.rstrip('/')}/tr:f-auto,q-auto,w-800/{BUCKET_PUBLIC}/{key}"
-    if CDN_BASE:
-        return f"{CDN_BASE.rstrip('/')}/{key}"
     if PROVIDER_NAME == "s3":
+        if S3_ENDPOINT and "://" in S3_ENDPOINT:
+            return f"{S3_ENDPOINT.rstrip('/')}/{BUCKET_PUBLIC}/{key}"
         host = (S3_ENDPOINT or f"s3.{S3_REGION}.amazonaws.com").replace("https://", "")
         return f"https://{BUCKET_PUBLIC}.{host}/{key}"
     return f"/storage-demo/public/{key}"

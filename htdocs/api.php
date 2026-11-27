@@ -466,34 +466,36 @@ switch ($action) {
         http_response_code($code ?: 200); echo $res; exit;
     }
 
-    /* ---- MEDIA: signature Cloudinary (kebijakan bucket publik/privat) ---- */
+    /* ---- MEDIA: storage utama Instabox VPS (MinIO S3 / Flask API) ---- */
     case 'media-signature': {
         $u = require_session($token);
         $b = body_json();
         $visibility = $b['visibility'] ?? 'public';
         $purpose = $b['purpose'] ?? '';
         if ($visibility === 'public') {
-            // Product photos are only issued to an active seller. Other public
-            // evidence uploads must declare a known purpose explicitly.
             if ($purpose === 'product' || $purpose === '') {
                 if ($u['role'] !== 'penjual') err('Hanya penjual yang dapat mengunggah foto produk publik', 403);
                 $purpose = 'product';
             } elseif (!in_array($purpose, ['eviden', 'auction'], true)) {
                 err('Purpose upload publik tidak valid');
             }
-            $folder = 'agrid/public/' . $purpose;
         } elseif ($visibility === 'private') {
             if (!in_array($purpose, ['kyc', 'chat'], true)) err('Purpose privat tidak valid');
-            $folder = 'agrid/private/' . $u['id'] . '/' . $purpose;
         } else {
             err('Visibility upload tidak valid');
         }
-        $allowedFormats = $visibility === 'private' && $purpose === 'kyc'
-            ? 'jpg,jpeg,png,webp,pdf' : 'jpg,jpeg,png,webp';
-        $params = ['timestamp' => time(), 'folder' => $folder, 'tags' => 'agrid',
-            'allowed_formats' => $allowedFormats, 'eager' => 'w_400,h_400,c_limit,quality_auto,f_auto|w_100,h_100,c_thumb,q_auto,f_webp'];
-        out(['ok' => true] + cloudinary_signature($params)
-            + ['endpoint' => 'https://api.cloudinary.com/v1_1/' . $CFG['cloudinary_cloud'] . ($visibility === 'private' ? '/auto/upload' : '/image/upload')]);
+
+        $instaboxBackend = rtrim($CFG['flask_url'] ?: 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech', '/');
+        out([
+            'ok' => true,
+            'provider' => 'instabox',
+            'endpoint' => $instaboxBackend . '/api/v1/storage/upload',
+            'cdn_url' => 'https://9000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech/agrid-media-public',
+            'public_bucket' => 'agrid-media-public',
+            'private_bucket' => 'agrid-docs-private',
+            'visibility' => $visibility,
+            'purpose' => $purpose
+        ]);
     }
     case 'media-private-url': {
         // pre-signed GET pendek utk dokumen privat — hanya pemilik / setelah DP dibayar

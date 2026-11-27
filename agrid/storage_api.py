@@ -193,3 +193,70 @@ def media_private():
                     headers={"Cache-Control": "no-store",
                              "X-Content-Type-Options": "nosniff",
                              "Content-Disposition": "inline"})
+
+
+# ---------------------------------------------------------------------------
+# Direct Upload Endpoint (Storage Utama: Instabox VPS MinIO)
+# ---------------------------------------------------------------------------
+@storage_bp.route("/api/v1/storage/upload", methods=["POST", "OPTIONS"])
+def direct_upload():
+    if request.method == "OPTIONS":
+        resp = Response("", status=204)
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With"
+        return resp
+
+    file = request.files.get("file") or request.files.get("foto") or request.files.get("image")
+    if not file:
+        resp = jsonify(ok=False, error="File tidak ditemukan dalam request.")
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp, 400
+
+    category = request.form.get("category", "product")
+    if category not in storage.CATEGORY_RULES:
+        category = "product"
+
+    data = file.read()
+    filename = file.filename or "upload.jpg"
+    declared_mime = file.mimetype or "image/jpeg"
+
+    try:
+        mime = storage.validate_bytes(data, category, declared_mime)
+        bucket, prefix, _, _ = storage.CATEGORY_RULES[category]
+        target_bucket = storage.BUCKET_PUBLIC if bucket == "public" else storage.BUCKET_PRIVATE
+        ext = storage.MIME_POLICY.get(mime, {}).get("ext", "jpg")
+
+        from app import current_user
+        u = current_user()
+        uid = u.id if u else 0
+        from datetime import datetime
+        import uuid
+        key = f"{prefix}/{datetime.utcnow().strftime('%Y/%m')}/{uid}/{uuid.uuid4().hex[:12]}.{ext}"
+
+        storage.PROVIDER.put(key, data, mime, target_bucket)
+
+        pub_url = storage.public_url(key) if bucket == "public" else None
+        resp = jsonify(
+            ok=True,
+            provider=storage.PROVIDER_NAME,
+            ref=f"object://{target_bucket}/{key}",
+            url=pub_url,
+            thumb=pub_url,
+            key=key,
+            bucket=target_bucket,
+            mime=mime,
+            size=len(data),
+            visibility=bucket
+        )
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+    except storage.ValidationError as e:
+        resp = jsonify(ok=False, error=str(e))
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp, 422
+    except Exception as e:
+        resp = jsonify(ok=False, error=f"Gagal menyimpan ke storage: {str(e)}")
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp, 500
+

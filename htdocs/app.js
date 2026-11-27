@@ -731,23 +731,49 @@ renderers.dashAdmin = async () => {
   $('#tabsA').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('fin');
 };
 
-/* ---- upload langsung browser -> Cloudinary (bucket publik/privat) ---- */
+/* ---- upload langsung file image/dokumen ke VPS instabox.sh (Storage Utama) ---- */
 async function uploadCloud(file, visibility='public', purpose=''){
   if(file.size>8*1024*1024) throw new Error('Maksimal 8 MB');
   const allowed = visibility === 'private' && purpose === 'kyc'
     ? ['image/jpeg','image/png','image/webp','application/pdf']
     : ['image/jpeg','image/png','image/webp'];
   if(!allowed.includes(file.type)) throw new Error('Format file harus JPG, PNG, atau WebP'+(visibility === 'private' && purpose === 'kyc' ? ', atau PDF' : ''));
-  const sig = await api('media-signature',{method:'POST',body:{visibility,purpose}});
+  
+  const backendBase = (typeof FLASK_BACKEND_URL !== 'undefined' && FLASK_BACKEND_URL)
+    ? FLASK_BACKEND_URL.replace(/\/+$/, '')
+    : 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech';
+
   const fd = new FormData();
-  fd.append('file',file); fd.append('api_key',sig.api_key); fd.append('signature',sig.signature);
-  Object.entries(sig.upload_params||{timestamp:sig.timestamp,folder:sig.folder,tags:'agrid'}).forEach(([key,value])=>fd.append(key,String(value)));
-  const r = await fetch(sig.endpoint,{method:'POST',body:fd});
-  let j; try{j=await r.json();}catch(_){throw new Error('Respons Cloudinary tidak valid');}
-  if(!r.ok||!j.public_id) throw new Error((j.error&&j.error.message)||'Upload ditolak');
-  // Public photos use Cloudinary's CDN URL directly. Private KYC keeps only
-  // its public_id so access still goes through the signed private URL route.
-  return visibility === 'private' ? j.public_id : (j.secure_url || j.public_id);
+  fd.append('file', file);
+  fd.append('category', purpose || (visibility === 'private' ? 'kyc' : 'product'));
+
+  try {
+    const r = await fetch(backendBase + '/api/v1/storage/upload', {
+      method: 'POST',
+      body: fd
+    });
+    let j; try { j = await r.json(); } catch(_) { throw new Error('Respons instabox storage tidak valid'); }
+    if(!r.ok || !j.ok) throw new Error((j && j.error) || 'Upload ke storage instabox ditolak');
+    return visibility === 'private' ? (j.ref || j.key) : (j.url || j.ref);
+  } catch (err) {
+    // Fallback signature-based upload bila direct upload backend offline
+    const sig = await api('media-signature',{method:'POST',body:{visibility,purpose}});
+    if (sig.endpoint && sig.endpoint.includes('/api/v1/storage/upload')) {
+      const r2 = await fetch(sig.endpoint, { method: 'POST', body: fd });
+      const j2 = await r2.json();
+      if (!j2.ok) throw new Error(j2.error || 'Upload instabox gagal');
+      return visibility === 'private' ? (j2.ref || j2.key) : (j2.url || j2.ref);
+    }
+    const fdLegacy = new FormData();
+    fdLegacy.append('file', file);
+    if (sig.api_key) fdLegacy.append('api_key', sig.api_key);
+    if (sig.signature) fdLegacy.append('signature', sig.signature);
+    Object.entries(sig.upload_params||{timestamp:sig.timestamp,folder:sig.folder,tags:'agrid'}).forEach(([k,v])=>fdLegacy.append(k,String(v)));
+    const rL = await fetch(sig.endpoint, { method: 'POST', body: fdLegacy });
+    const jL = await rL.json();
+    if (!rL.ok || !jL.public_id) throw new Error((jL.error && jL.error.message) || 'Upload ditolak: ' + err.message);
+    return visibility === 'private' ? jL.public_id : (jL.secure_url || jL.public_id);
+  }
 }
 
 /* ---- helper tabel ---- */

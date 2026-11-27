@@ -24,8 +24,9 @@ return [
     'cloudinary_key'     => '123456789012345',
     'cloudinary_secret'  => 'secret-16-karakter',
 
-    // ---- Backend Flask opsional (Render/Railway/VPS) untuk payment gateway,
-    //      blockchain/crypto & AI chat. Kosongkan bila tidak dipakai. ----
-    'flask_url'       => '',                            // cth: https://agr-id-api.onrender.com
+    // ---- Backend Flask instabox VPS (Primary Backend & Storage Gateway) ----
+    // Menghubungkan frontend InfinityFree ke backend VPS instabox.sh untuk
+    // storage MinIO S3, payment gateway, blockchain/crypto & AI chat agent.
+    'flask_url'       => 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech',
 ];
 
