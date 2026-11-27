@@ -1595,3 +1595,122 @@ html.dark .modal-foto-close:hover { background: #1b2f23; }
 html.dark .mf-preview-wrap { border-color: rgba(94,186,137,0.3); }
 html.dark .mf-upload-btn { background: #192e22; border-color: rgba(94,186,137,0.4); color: #a7f3d0 !important; }
 html.dark .mf-upload-btn:hover { background: var(--green2); color: #fff !important; }
+
+/* ============================================================
+   SELLER CARD — Badge Promo, Hapus, Edit Harga/Stok
+   ============================================================ */
+
+/* Badge PROMO floating di pojok kiri atas kartu */
+.seller-card { position: relative; }
+.badge-promo {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  background: linear-gradient(135deg, #e85d04, #f48c06);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 4px 10px;
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(232,93,4,0.35);
+  pointer-events: none;
+  animation: promoPulse 2.5s ease-in-out infinite;
+}
+@keyframes promoPulse {
+  0%,100% { box-shadow: 0 2px 8px rgba(232,93,4,0.35); }
+  50%      { box-shadow: 0 4px 18px rgba(232,93,4,0.65); }
+}
+.seller-card.is-promo {
+  outline: 2px solid #f48c06;
+  outline-offset: 2px;
+}
+
+/* Baris harga & stok + tombol edit (inline) */
+.inline-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 2px;
+}
+.inline-edit-row .price-view {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--green);
+}
+.inline-edit-row .price-view small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.btn-inline-edit {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  color: var(--muted);
+  transition: background .15s, color .15s;
+  margin-left: auto;
+}
+.btn-inline-edit:hover { background: var(--green2); color: #fff; border-color: var(--green2); }
+
+/* Form edit inline */
+.inline-edit-form { margin: 6px 0 8px; }
+.ief-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ief-lbl {
+  flex: 1 1 100px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.ief-input {
+  min-height: 36px !important;
+  padding: 6px 8px !important;
+  font-size: 0.88rem !important;
+  margin-top: 0 !important;
+}
+.ief-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Tombol aksi bawah kartu seller */
+.seller-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.seller-card-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.78rem !important;
+  padding: 6px 8px !important;
+  text-align: center;
+  white-space: nowrap;
+}
+.btn-toggle-promo.promo-aktif {
+  background: #fff3e0;
+  border-color: #f48c06;
+  color: #e85d04 !important;
+}
+
+/* Dark mode */
+html.dark .inline-edit-row .price-view { color: #a7f3d0; }
+html.dark .btn-inline-edit { border-color: rgba(94,186,137,0.3); color: #a7f3d0; }
+html.dark .btn-inline-edit:hover { background: var(--green2); color: #fff; }
+html.dark .ief-input { background: #192e22 !important; color: #f1f5f9 !important; border-color: rgba(94,186,137,0.3) !important; }
+html.dark .seller-card-actions { border-color: rgba(94,186,137,0.2); }
+html.dark .btn-toggle-promo.promo-aktif { background: #2a1a06; border-color: #f48c06; color: #fba94c !important; }
+html.dark .badge-promo { box-shadow: 0 2px 10px rgba(232,93,4,0.5); }

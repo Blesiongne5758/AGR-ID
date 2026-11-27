@@ -316,34 +316,142 @@ function cardProduk(p){
       <button class="btn btn-primary btn-sm liat" data-id="${p.id}">Lihat &amp; Tawar</button>
     </div></div>`;
 }
-// Versi kartu produk untuk Dashboard Penjual — dilengkapi tombol edit foto
+// Versi kartu produk untuk Dashboard Penjual — foto, promo badge, hapus, edit harga/stok
 function cardProdukSeller(p){
-  const nh = NONHALAL.includes(p.sub_kategori);
+  const nh   = NONHALAL.includes(p.sub_kategori);
   const hasFoto = !!fotoP(p);
-  return `<div class="card prod seller-card" data-id="${p.id}">
+  const isPromo = !!(p.promo || p.diskon || p.badge_promo);
+  const nama = esc(p.nama_product||p.nama||'');
+  return `<div class="card prod seller-card${isPromo?' is-promo':''}" data-id="${p.id}">
+    ${isPromo?'<span class="badge-promo">🏷️ PROMO</span>':''}
     <div class="foto-wrap">
       ${hasFoto
-        ? `<img loading="lazy" src="${fotoP(p)}" alt="${esc(p.nama_product||p.nama)}" class="prod-img">`
+        ? `<img loading="lazy" src="${fotoP(p)}" alt="${nama}" class="prod-img">`
         : `<div class="ph no-foto">🌾<span class="no-foto-label">Belum ada foto</span></div>`}
-      <button class="btn-edit-foto" data-id="${p.id}" data-nama="${esc(p.nama_product||p.nama||'')}" title="Edit foto produk">
+      <button class="btn-edit-foto" data-id="${p.id}" data-nama="${nama}" title="Ganti foto produk">
         ${hasFoto ? '✏️ Ganti Foto' : '📷 Tambah Foto'}
       </button>
     </div>
     <div class="card-b">
-      <div class="row1"><h3>${esc(p.nama_product||p.nama)}</h3>${nh?'<span class="badge b-haram">⚠️ Non Halal</span>':''}</div>
-      <p class="muted">${esc(p.kategori)} › ${esc(p.sub_kategori||p.subkategori||'-')} · ${esc(p.jenis||'')}</p>
-      <p class="price">${rp(p.harga)}<small> /${esc(p.satuan)}</small></p>
-      <p class="muted">Stok: ${p.stok} · 📍 ${esc(p.alamat_lahan||'-')}</p>
-      <button class="btn btn-primary btn-sm liat" data-id="${p.id}">Lihat &amp; Tawar</button>
+      <div class="row1"><h3>${nama}</h3>${nh?'<span class="badge b-haram">⚠️ Non Halal</span>':''}</div>
+      <p class="muted small">${esc(p.kategori)} › ${esc(p.sub_kategori||p.subkategori||'-')} · ${esc(p.jenis||'')}</p>
+      <!-- Harga & stok inline-editable -->
+      <div class="inline-edit-row" id="ier-${p.id}">
+        <span class="price-view">${rp(p.harga)}<small>/${esc(p.satuan)}</small></span>
+        <span class="stok-view muted small">Stok: <b>${p.stok}</b></span>
+        <button class="btn-inline-edit" data-id="${p.id}" data-harga="${p.harga}" data-stok="${p.stok}" data-satuan="${esc(p.satuan)}" title="Edit harga & stok">✏️</button>
+      </div>
+      <div class="inline-edit-form" id="ief-${p.id}" style="display:none;">
+        <div class="ief-row">
+          <label class="ief-lbl">Harga (Rp)<input type="number" min="0" step="100" class="input ief-input" id="ih-${p.id}" value="${p.harga}"></label>
+          <label class="ief-lbl">Stok<input type="number" min="0" step="1" class="input ief-input" id="is-${p.id}" value="${p.stok}"></label>
+        </div>
+        <div class="ief-actions">
+          <button class="btn btn-primary btn-sm btn-ief-save" data-id="${p.id}">💾 Simpan</button>
+          <button class="btn btn-outline btn-sm btn-ief-cancel" data-id="${p.id}">Batal</button>
+        </div>
+      </div>
+      <!-- Tombol aksi bawah -->
+      <div class="seller-card-actions">
+        <button class="btn btn-primary btn-sm liat" data-id="${p.id}">👁️ Lihat</button>
+        <button class="btn btn-outline btn-sm btn-toggle-promo" data-id="${p.id}" data-promo="${isPromo?'1':'0'}" title="${isPromo?'Nonaktifkan promo':'Aktifkan promo'}">
+          ${isPromo?'🏷️ Promo ✓':'🏷️ Promo'}
+        </button>
+        <button class="btn btn-danger btn-sm btn-hapus-produk" data-id="${p.id}" data-nama="${nama}" title="Hapus produk">🗑️</button>
+      </div>
     </div></div>`;
 }
 function bindKartu(){ document.querySelectorAll('.liat').forEach(b=>b.onclick=()=>location.hash=`#/produk/${b.dataset.id}`); }
 
-// Modal edit/tambah foto produk
+// === SELLER CARD ACTIONS ===
 function bindFotoEdit(){
   document.querySelectorAll('.btn-edit-foto').forEach(btn=>{
     btn.onclick = ()=>bukaModalFoto(btn.dataset.id, btn.dataset.nama);
   });
+}
+
+function bindSellerActions(){
+  // --- Edit harga & stok inline ---
+  document.querySelectorAll('.btn-inline-edit').forEach(btn=>{
+    btn.onclick = ()=>{
+      const id = btn.dataset.id;
+      document.getElementById('ier-'+id).style.display = 'none';
+      document.getElementById('ief-'+id).style.display = 'block';
+      document.getElementById('ih-'+id).focus();
+    };
+  });
+  document.querySelectorAll('.btn-ief-cancel').forEach(btn=>{
+    btn.onclick = ()=>{
+      const id = btn.dataset.id;
+      document.getElementById('ief-'+id).style.display = 'none';
+      document.getElementById('ier-'+id).style.display = '';
+    };
+  });
+  document.querySelectorAll('.btn-ief-save').forEach(btn=>{
+    btn.onclick = async()=>{
+      const id = btn.dataset.id;
+      const harga = parseFloat(document.getElementById('ih-'+id).value);
+      const stok  = parseFloat(document.getElementById('is-'+id).value);
+      if(isNaN(harga)||harga<=0){ toast('Harga harus lebih dari 0'); return; }
+      if(isNaN(stok)||stok<0){ toast('Stok tidak valid'); return; }
+      btn.disabled = true; btn.textContent = '⏳';
+      try{
+        await api('product-update',{method:'POST', body:{id:+id, harga, stok}});
+        toast('✅ Harga & stok diperbarui');
+        renderers.dashPenjual();
+      }catch(e){ toast('❌ '+e.message); btn.disabled=false; btn.textContent='💾 Simpan'; }
+    };
+  });
+
+  // --- Toggle badge Promo ---
+  document.querySelectorAll('.btn-toggle-promo').forEach(btn=>{
+    btn.onclick = async()=>{
+      const id = btn.dataset.id;
+      const aktif = btn.dataset.promo === '1';
+      btn.disabled = true;
+      try{
+        await api('product-update',{method:'POST', body:{id:+id, badge_promo: !aktif}});
+        toast(aktif ? '🏷️ Promo dinonaktifkan' : '🏷️ Promo diaktifkan!');
+        renderers.dashPenjual();
+      }catch(e){ toast('❌ '+e.message); btn.disabled=false; }
+    };
+  });
+
+  // --- Hapus produk (dengan konfirmasi) ---
+  document.querySelectorAll('.btn-hapus-produk').forEach(btn=>{
+    btn.onclick = ()=>konfirmasiHapusProduk(btn.dataset.id, btn.dataset.nama);
+  });
+}
+
+function konfirmasiHapusProduk(id, nama){
+  const lama = document.getElementById('modalHapus');
+  if(lama) lama.remove();
+  const modal = document.createElement('div');
+  modal.id = 'modalHapus';
+  modal.className = 'modal-foto-backdrop';
+  modal.innerHTML = `
+    <div class="modal-foto-box" style="max-width:380px;text-align:center;">
+      <div style="font-size:2.5rem;margin-bottom:8px;">🗑️</div>
+      <h3 style="color:var(--red);margin-bottom:6px;">Hapus Produk?</h3>
+      <p class="muted" style="margin-bottom:20px;">Produk <b>${nama}</b> akan dihapus permanen dan tidak dapat dikembalikan.</p>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-outline wide" id="mhBatal">Batal</button>
+        <button class="btn btn-danger wide" id="mhYa">🗑️ Ya, Hapus</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  document.getElementById('mhBatal').onclick = ()=>modal.remove();
+  modal.onclick = e=>{ if(e.target===modal) modal.remove(); };
+  document.getElementById('mhYa').onclick = async()=>{
+    const btn = document.getElementById('mhYa');
+    btn.disabled = true; btn.textContent = '⏳ Menghapus...';
+    try{
+      await api('product-delete',{qs:'id='+id});
+      toast('🗑️ Produk berhasil dihapus');
+      modal.remove();
+      renderers.dashPenjual();
+    }catch(e){ toast('❌ '+e.message); btn.disabled=false; btn.textContent='🗑️ Ya, Hapus'; }
+  };
 }
 function bukaModalFoto(produkId, namaProduk){
   // Hapus modal lama jika ada
@@ -851,6 +959,7 @@ renderers.dashPenjual = async () => {
     if(t==='rpt') box.innerHTML=tbl(['ID','Total','Potongan Platform','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada transaksi.</p>';
     bindKartu();
     bindFotoEdit();
+    bindSellerActions();
     box.querySelectorAll('.tr,.tol').forEach(b=>b.onclick=async()=>{ try{ await api('offer-respond',{method:'POST',body:{id:+b.dataset.id,status:b.classList.contains('tr')?'terima':'ditolak'}}); toast('Penawaran '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.ok,.no').forEach(b=>b.onclick=async()=>{ try{ await api('pelunasan-respond',{method:'POST',body:{transaction_id:+b.dataset.id,keputusan:b.classList.contains('ok')?'setuju':'tolak'}}); toast('Pelunasan '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.lbukti').forEach(a=>a.onclick=async e=>{ e.preventDefault(); try{ const r=await api('media-private-url',{qs:'public_id='+encodeURIComponent(a.dataset.bukti)}); window.open(r.url,'_blank'); }catch(err){toast(err.message);} });
