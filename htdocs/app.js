@@ -1,4 +1,4 @@
-/* =====================================================================
+﻿/* =====================================================================
    AGR.BIZ.ID — Frontend SPA statis (InfinityFree htdocs)
    Backend : api.php (gateway) -> Supabase PostgREST + Cloudinary
    Token sesi disimpan localStorage, dikirim via header X-Agr-Token.
@@ -1148,11 +1148,34 @@ renderers.dashPenjual = async () => {
   const omzet = tx.filter(t=>['lunas','completed'].includes(t.status)).reduce((a,t)=>a+ +t.harga_total,0);
   $('#app').innerHTML = `<h2>Dashboard Penjual</h2>
    <div class="stats"><div class="stat"><b>${prods.length}</b>Produk aktif</div><div class="stat"><b>${offers.filter(o=>o.status==='menunggu').length}</b>Penawaran masuk</div><div class="stat"><b>${pel.length}</b>Antrean approval</div><div class="stat"><b>${rp(omzet)}</b>Omzet lunas</div></div>
-   <div class="tabs user-action-tabs" id="tabsP" role="tablist" aria-label="Menu dashboard penjual"><button class="on" data-t="prod">Produk Saya</button><button data-t="ofr">Penawaran</button><button data-t="pln">Approval Pelunasan</button><button data-t="rpt">Laporan Penjualan</button></div>
+   <div class="tabs user-action-tabs" id="tabsP" role="tablist" aria-label="Menu dashboard penjual"><button class="on" data-t="prod">Produk Saya</button><button data-t="psn">📦 Pesanan</button><button data-t="ofr">Penawaran</button><button data-t="pln">Approval Pelunasan</button><button data-t="rpt">Laporan Penjualan</button></div>
    <div id="tabP"></div>`;
   const show=t=>{ $('#tabsP').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     const box=$('#tabP');
     if(t==='prod') box.innerHTML=`<a class="btn btn-primary mb" href="#/produk-baru">＋ Produk Baru</a><div class="grid">${prods.map(cardProdukSeller).join('')||'<p class="muted">Belum ada produk.</p>'}</div>`;
+    if(t==='psn'){
+      const aktifPsn = tx.filter(x=>x.status!=='cancelled');
+      const pending  = aktifPsn.filter(x=>!['completed','lunas'].includes(x.status)).length;
+      box.innerHTML = aktifPsn.length
+        ? `<div class="panel" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
+            <span style="font-size:1.5rem;">📦</span>
+            <div><b>${aktifPsn.length} pesanan masuk</b> &bull; <span style="color:#d97706;">${pending} perlu ditindaklanjuti</span></div>
+           </div>
+           ${tbl(['ID Pesanan','Pembeli','Produk','Total Harga','Status','Tanggal','Aksi'],
+             aktifPsn.map(x=>[
+               `<b>TX-${x.id}</b>`,
+               esc(x.buyer_name||x.buyer_email||('Pembeli #'+x.buyer_id)),
+               esc(x.product_name||x.nama_product||('Produk #'+x.product_id)),
+               rp(x.harga_total),
+               badge(x.status),
+               (x.created_at||'').slice(0,10),
+               x.status!=='completed'
+                 ? `<button class="btn btn-sm btn-outline btn-scan-pickup" data-id="${x.id}" title="Scan QR bukti serah terima barang">📷 Validasi Serah Terima</button>`
+                 : '<span style="color:#16a34a;">✅ Selesai</span>'
+             ])
+           )||'<p class="muted">Belum ada pesanan.</p>'}`
+        : '<p class="muted">Belum ada pesanan masuk dari pembeli.</p>';
+    }
     if(t==='ofr') box.innerHTML=tbl(['Produk','Tawaran','Jumlah','Status','Aksi'],offers.map(o=>{
       const pr=prods.find(p=>p.id===o.product_id)||{};
       return [pr.nama_product||('#'+o.product_id),rp(o.harga_tawar)+'/'+esc(pr.satuan||'unit'),o.jumlah,badge(o.status),
@@ -1199,8 +1222,42 @@ renderers.dashPembeli = async () => {
   const [ofr,tx,favs] = await Promise.all([api('offers-mine').catch(()=>[]),api('transactions',{qs:'side=pembelian'}).catch(()=>[]),api('favorites').catch(()=>[])]);
   $('#app').innerHTML = `<h2>Dashboard Pembeli</h2>
    <div class="stats"><div class="stat"><b>${ofr.filter(o=>o.status==='diterima').length}</b>Penawaran diterima</div><div class="stat"><b>${tx.filter(t=>t.status==='menunggu_approval').length}</b>Menunggu penjual</div><div class="stat"><b>${tx.filter(t=>t.status==='completed').length}</b>Selesai</div><div class="stat"><b>${favs.length}</b>Favorit</div></div>
-   <div class="tabs user-action-tabs" id="tabsB" role="tablist" aria-label="Menu dashboard pembeli"><button class="on" data-t="ofr">Penawaran Saya</button><button data-t="trx">Transaksi & Pelunasan</button><button data-t="rpt">Laporan Pembelian</button><button data-t="fav">Favorit</button></div><div id="tabB"></div>`;
+   <div class="tabs user-action-tabs" id="tabsB" role="tablist" aria-label="Menu dashboard pembeli"><button class="on" data-t="krj">🛒 Keranjang</button><button data-t="ofr">Penawaran Saya</button><button data-t="trx">Transaksi & Pelunasan</button><button data-t="rpt">Laporan Pembelian</button><button data-t="fav">Favorit</button></div><div id="tabB"></div>`;
   const show=t=>{ $('#tabsB').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); const box=$('#tabB');
+    if(t==='krj'){
+      const krjItems = tx.filter(x=>x.status!=='cancelled');
+      const pending  = krjItems.filter(x=>!['completed','lunas'].includes(x.status)).length;
+      box.innerHTML = krjItems.length
+        ? `<div class="panel" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;background:#fafff4;border:1px solid #bbf7d0;">
+            <span style="font-size:1.6rem;">&#128722;</span>
+            <div><b>${krjItems.length} produk di keranjang</b> &bull; <span style="color:#d97706;">${pending} perlu dibayar / diproses</span></div>
+           </div>
+           <div class="krj-grid">
+           ${krjItems.map(x=>{
+             const statusSelesai = ['completed','lunas'].includes(x.status);
+             const perluBayar    = ['dp_pending','menunggu_pembayaran'].includes(x.status);
+             const perluPelunasan= x.status==='dp_paid';
+             const bsBayar  = perluBayar   ? `<button class="btn btn-sm btn-primary pay" data-id="${x.id}" data-dp="${x.dp||0}">${+x.dp>0?'Bayar DP':'Bayar Penuh'}</button>` :'';
+             const bsPel    = perluPelunasan? `<button class="btn btn-sm btn-primary pay" data-id="${x.id}" data-dp="0">Upload Bukti Pelunasan</button>` :'';
+             const bsSelesai= x.status==='dikirim'? `<button class="btn btn-sm btn-success done" data-id="${x.id}">Terima &amp; Selesai</button>`:'';
+             const bsRating = statusSelesai ? `<button class="btn btn-sm btn-outline rate" data-id="${x.id}" data-to="${x.seller_id}">&#9733; Rating</button>`:'';
+             const bsQR     = `<button class="btn btn-sm btn-outline btn-show-pickup-qr" data-id="${x.id}" title="QR bukti ambil barang">&#128241; QR Ambil</button>`;
+             return `<div class="krj-card card">
+               <div class="krj-info">
+                 <div class="krj-product"><b>${esc(x.product_name||x.nama_product||('Produk #'+x.product_id))}</b></div>
+                 <div class="krj-meta"><span class="muted">Total:</span> <b>${rp(x.harga_total)}</b> &nbsp;|&nbsp; <span class="muted">Metode:</span> ${esc(x.metode_bayar||'Langsung Penjual')}</div>
+                 <div class="krj-meta"><span class="muted">Tgl Order:</span> ${(x.created_at||'').slice(0,10)} &nbsp;|&nbsp; ${badge(x.status)}</div>
+                 <div class="krj-id muted" style="font-size:0.78rem;">ID: TX-${x.id}</div>
+               </div>
+               <div class="krj-aksi">${bsBayar}${bsPel}${bsSelesai}${bsRating}${bsQR}</div>
+             </div>`;
+           }).join('')}
+           </div>`
+        : `<div style="text-align:center;padding:36px 0;">
+             <div style="font-size:3rem;">&#128722;</div>
+             <p class="muted">Keranjang kosong. Mulai belanja di <a href="#/marketplace">Marketplace</a>.</p>
+           </div>`;
+    }
     if(t==='ofr') box.innerHTML=tbl(['ID','Tawaran','Jumlah','Status','Aksi'],ofr.map(o=>[o.id,rp(o.harga_tawar),o.jumlah,badge(o.status),
       o.status==='diterima'?`<button class="btn btn-sm btn-primary bk" data-id="${o.id}" data-p="${o.product_id}" data-h="${o.harga_tawar}" data-j="${o.jumlah}">Checkout Penawaran</button>`:''])) || '<p class="muted">Belum ada penawaran. Kirim penawaran dari halaman produk.</p>';
     if(t==='trx') box.innerHTML=tbl(['ID','Total','DP','Metode','Status','Aksi','Bukti Ambil'],tx.map(x=>{ const aksi=[];
@@ -1224,7 +1281,7 @@ renderers.dashPembeli = async () => {
     box.querySelectorAll('.rate').forEach(b=>b.onclick=()=>formRating(+b.dataset.id,+b.dataset.to));
     box.querySelectorAll('.btn-show-pickup-qr').forEach(b=>b.onclick=()=>modalTampilQRPembeli(b.dataset.id));
   };
-  $('#tabsB').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('ofr');
+  $('#tabsB').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('krj');
 };
 async function formBooking(btn,oid,pid,h,j){
   const total=Math.round(h*j);
