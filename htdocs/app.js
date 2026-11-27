@@ -516,12 +516,66 @@ renderers.chat = () => {
     ? FLASK_BACKEND_URL.replace(/\/+$/, '')
     : 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech';
 
-  $('#app').innerHTML = `<div class="chatbox card"><h2>🤖 AI Assistant AGR.BIZ.ID</h2><div id="msgs" class="msgs"></div>
-    <div class="chat-in"><input id="cin" class="input" placeholder="Tanya: cara posting cabai merah, cari produk ikan air tawar…"><button class="btn btn-primary" id="csnd">Kirim</button></div>
-    <p class="muted small" id="chatBackendStatus">🤖 AI Assistant aktif · Terhubung ke Backend Flask Instabox VPS.</p></div>`;
+  $('#app').innerHTML = `<div class="chatbox card">
+    <h2>🤖 AI Assistant AGR.BIZ.ID</h2>
+    <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
+    <form class="chat-in" id="chatForm" onsubmit="return false;">
+      <input type="text" id="cin" name="cin" class="input chat-input-field" placeholder="Tanya: cara posting cabai merah, cari produk ikan air tawar…" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true">
+      <button type="submit" class="btn btn-primary" id="csnd">Kirim</button>
+    </form>
+    <div class="chat-suggestions mt-2">
+      <span class="muted small">Saran cepat:</span>
+      <div class="chat-chips">
+        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="cara jual cabai merah">🌱 Cara jual produk</button>
+        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="cari ikan nila">🐟 Cari produk</button>
+        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="apa itu DP booking?">💳 Sistem DP booking</button>
+        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="mitra ekspedisi apa saja?">🚚 Ekspedisi</button>
+      </div>
+    </div>
+    <p class="muted small" id="chatBackendStatus">🤖 AI Assistant aktif · Terhubung ke Backend Flask Instabox VPS.</p>
+  </div>`;
+
   msg('Halo! Saya asisten AGR.BIZ.ID. Saya bisa membantu mengisi informasi produk atau mencari produk yang Anda butuhkan. Coba: “cara jual cabai” atau “cari ikan nila”.');
-  const send=()=>{ const v=$('#cin').value.trim(); if(!v)return; msg(v,'me'); $('#cin').value=''; botJawab(v); };
-  $('#csnd').onclick=send; $('#cin').onkeydown=e=>e.key==='Enter'&&send();
+
+  const send = () => {
+    const inp = $('#cin');
+    if (!inp) return;
+    const v = inp.value.trim();
+    if (!v) return;
+    msg(v, 'me');
+    inp.value = '';
+    inp.focus();
+    botJawab(v);
+  };
+
+  const form = $('#chatForm');
+  if (form) {
+    form.onsubmit = (e) => { e.preventDefault(); send(); };
+  }
+  const btn = $('#csnd');
+  if (btn) btn.onclick = (e) => { e.preventDefault(); send(); };
+
+  const inp = $('#cin');
+  if (inp) {
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        send();
+      }
+    };
+    setTimeout(() => { if ($('#cin')) $('#cin').focus(); }, 150);
+  }
+
+  // Tombol saran cepat
+  document.querySelectorAll('.chat-quick-btn').forEach(b => {
+    b.onclick = () => {
+      const inputEl = $('#cin');
+      if (inputEl) {
+        inputEl.value = b.dataset.text || b.textContent;
+        send();
+      }
+    };
+  });
 };
 
 renderers.productChats = async () => {
