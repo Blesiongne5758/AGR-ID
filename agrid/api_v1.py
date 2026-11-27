@@ -45,6 +45,24 @@ from security import api_token_required, client_ip, hash_token
 api_bp = Blueprint("api_v1", __name__, url_prefix="/api/v1")
 
 
+@api_bp.before_request
+def _handle_api_options():
+    if request.method == "OPTIONS":
+        resp = jsonify(ok=True)
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Agr-Token"
+        return resp, 204
+
+
+@api_bp.after_request
+def _api_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Agr-Token"
+    return response
+
+
 def _ok(**kw):
     body = {"ok": True}
     body.update(kw)

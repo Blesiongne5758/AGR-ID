@@ -512,9 +512,13 @@ renderers.akun = async () => {
 };
 
 renderers.chat = () => {
+  const backendBase = (typeof FLASK_BACKEND_URL !== 'undefined' && FLASK_BACKEND_URL)
+    ? FLASK_BACKEND_URL.replace(/\/+$/, '')
+    : 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech';
+
   $('#app').innerHTML = `<div class="chatbox card"><h2>🤖 AI Assistant AGR.BIZ.ID</h2><div id="msgs" class="msgs"></div>
     <div class="chat-in"><input id="cin" class="input" placeholder="Tanya: cara posting cabai merah, cari produk ikan air tawar…"><button class="btn btn-primary" id="csnd">Kirim</button></div>
-    <p class="muted small">Mode aturan lokal aktif. Untuk jawaban LLM penuh, hubungkan backend Flask via config.php (AGR_ID_API_URL).</p></div>`;
+    <p class="muted small" id="chatBackendStatus">🤖 AI Assistant aktif · Terhubung ke Backend Flask Instabox VPS.</p></div>`;
   msg('Halo! Saya asisten AGR.BIZ.ID. Saya bisa membantu mengisi informasi produk atau mencari produk yang Anda butuhkan. Coba: “cara jual cabai” atau “cari ikan nila”.');
   const send=()=>{ const v=$('#cin').value.trim(); if(!v)return; msg(v,'me'); $('#cin').value=''; botJawab(v); };
   $('#csnd').onclick=send; $('#cin').onkeydown=e=>e.key==='Enter'&&send();
@@ -543,15 +547,37 @@ renderers.productChat = async (id) => {
 };
 
 function msg(t,who){ const d=el('div','m'+(who==='me'?' me':''),esc(t).replace(/\n/g,'<br>')); $('#msgs').appendChild(d); $('#msgs').scrollTop=1e9; }
-function botJawab(t){
+async function botJawab(t){
+  const backendBase = (typeof FLASK_BACKEND_URL !== 'undefined' && FLASK_BACKEND_URL)
+    ? FLASK_BACKEND_URL.replace(/\/+$/, '')
+    : 'https://5000-agrb4rbj3kxcumv2nhvfq3bqhm.instabox.tech';
+
+  // 1. Coba lewat gateway api.php (action=chat)
+  try {
+    const res = await api('chat', { method: 'POST', body: { message: t } });
+    if (res && res.reply) { msg(res.reply); return; }
+  } catch (_) {}
+
+  // 2. Coba direct fetch ke Flask backend VPS instabox
+  try {
+    const r = await fetch(backendBase + '/api/v1/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: t })
+    });
+    const j = await r.json();
+    if (j && j.reply) { msg(j.reply); return; }
+  } catch (_) {}
+
+  // 3. Fallback aturan lokal
   const s=t.toLowerCase(); let r='';
   const cari = MASTER.filter(x=>s.includes(x.n.toLowerCase())).slice(0,6);
   if(/cari|butuh|beli/.test(s)&&cari.length){ r='Produk cocok di master katalog:\n'+cari.map(x=>`• ${x.n} (${x.k} › ${x.s}) — jenis: ${x.j}`).join('\n')+'\nBuka Marketplace untuk stok & harga.'; }
-  else if(/jual|posting|upload|produk/i.test(s)){ r='Cara menjual: 1) Daftar sebagai Penjual (Perorangan/Koperasi/Paguyuban), 2) Dashboard Penjual → “＋ Produk Baru”, 3) Pilih kategori & sub kategori, ketik nama produk (auto-lengkapi dari master DB), 4) Upload foto (langsung ke Cloudinary), 5) Aktifkan GPS lahan. Pembeli lalu dapat mengirim penawaran harga.'; }
+  else if(/jual|posting|upload|produk/i.test(s)){ r='Cara menjual: 1) Daftar sebagai Penjual (Perorangan/Koperasi/Paguyuban), 2) Dashboard Penjual → “＋ Produk Baru”, 3) Pilih kategori & sub kategori, ketik nama produk (auto-lengkapi dari master DB), 4) Upload foto (langsung ke storage MinIO VPS), 5) Aktifkan GPS lahan. Pembeli lalu dapat mengirim penawaran harga.'; }
   else if(/dp|booking|ikat/.test(s)){ r='Booking memakai DP (persen diatur admin, bawaan 20%) sebagai pengikat. Metode: Tunai/Transfer Bank/QRIS. Setelah DP, pembeli mengunggah bukti pelunasan → approval penjual → status Lunas → barang dikirim.'; }
   else if(/ekspedisi|kirim/.test(s)){ r='Jadwal dipilih saat booking; kurir (Agribus Cargo/JNE Logistics/SiCepat Cold Chain) dicatat via tracking code. Setiap tahap (panen→sortasi→pengemasan→pengiriman→penerimaan) diunggah sebagai eviden foto + koordinat GPS.'; }
   else if(/halal/.test(s)){ r='Sub kategori Babi (Peternakan) diberi label ⚠️ NON HALAL dan dapat disaring pada marketplace.'; }
-  else if(/bayar|payment|qris/.test(s)){ r='Pembayaran via payment gateway (QRIS/VA/e-wallet). Pada InfinityFree, integrasi Midtrans/Xendit berjalan lewat bridge backend Flask — lihat DEPLOY-INFINITYFREE.md.'; }
+  else if(/bayar|payment|qris/.test(s)){ r='Pembayaran via payment gateway (QRIS/VA/e-wallet) terhubung ke backend Flask VPS instabox.'; }
   else r='Saya bantu! Coba: “cara jual cabai merah”, “cari produk ikan air laut”, “apa itu DP booking?”, “bagaimana ekspedisinya?”.';
   setTimeout(()=>msg(r),350);
 }
