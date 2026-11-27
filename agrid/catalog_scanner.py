@@ -208,7 +208,7 @@ def parse_catalog_data(text: str) -> dict:
         items.append({
             "nama_produk": nama,
             "kategori": kategori,
-            "sub_kategori": sub_kategori or "Umum",
+            "subkategori": sub_kategori or "Umum",
             "jenis": jenis or "-",
             "harga": harga,
             "satuan": satuan,
