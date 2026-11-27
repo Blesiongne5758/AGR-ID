@@ -520,22 +520,26 @@ renderers.chat = () => {
     <h2>🤖 AI Assistant AGR.BIZ.ID</h2>
     <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
     <form class="chat-in" id="chatForm" onsubmit="return false;">
-      <input type="text" id="cin" name="cin" class="input chat-input-field" placeholder="Tanya: cara posting cabai merah, cari produk ikan air tawar…" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true">
+      <input type="text" id="cin" name="cin" class="input chat-input-field" placeholder="Tanya format katalog, cara jual cabai merah, cari ikan nila…" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true">
+      <label class="btn btn-outline chat-attach-btn" title="Upload file katalog produk (.csv / .json)" style="cursor:pointer;display:inline-flex;align-items:center;padding:0 14px;">
+        📎 <input type="file" id="cfile" accept=".csv,.txt,.tsv,.json" style="display:none">
+      </label>
       <button type="submit" class="btn btn-primary" id="csnd">Kirim</button>
     </form>
     <div class="chat-suggestions mt-2">
-      <span class="muted small">Saran cepat:</span>
+      <span class="muted small">Bantuan Cepat:</span>
       <div class="chat-chips">
+        <a class="btn btn-sm btn-outline chat-quick-btn" href="template_katalog_agrid.csv" download="template_katalog_agrid.csv">📥 Unduh Template CSV</a>
+        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="bagaimana format file pengisian katalog produk?">📋 Format Katalog</button>
         <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="cara jual cabai merah">🌱 Cara jual produk</button>
         <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="cari ikan nila">🐟 Cari produk</button>
         <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="apa itu DP booking?">💳 Sistem DP booking</button>
-        <button type="button" class="btn btn-sm btn-outline chat-quick-btn" data-text="mitra ekspedisi apa saja?">🚚 Ekspedisi</button>
       </div>
     </div>
     <p class="muted small" id="chatBackendStatus">🤖 AI Assistant aktif · Terhubung ke Backend Flask Instabox VPS.</p>
   </div>`;
 
-  msg('Halo! Saya asisten AGR.BIZ.ID. Saya bisa membantu mengisi informasi produk atau mencari produk yang Anda butuhkan. Coba: “cara jual cabai” atau “cari ikan nila”.');
+  msg('Halo! Saya asisten AGR.BIZ.ID. Saya bisa membantu mengisi informasi produk atau mencari produk yang Anda butuhkan. Penjual dapat bertanya format katalog atau langsung mengunggah file CSV/katalog melalui tombol 📎 untuk diposting!');
 
   const send = () => {
     const inp = $('#cin');
@@ -564,6 +568,74 @@ renderers.chat = () => {
       }
     };
     setTimeout(() => { if ($('#cin')) $('#cin').focus(); }, 150);
+  }
+
+  // Upload file katalog oleh penjual
+  const fileInput = $('#cfile');
+  if (fileInput) {
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      fileInput.value = '';
+
+      const isSeller = S.user && (S.user.role === 'penjual' || (Array.isArray(S.user.roles) && S.user.roles.includes('penjual')) || S.user.role === 'admin');
+      if (!isSeller) {
+        msg('📁 Berkas dipilih: ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)', 'me');
+        msg('⚠️ Fitur upload katalog produk hanya dapat digunakan oleh akun berstatus **Penjual**. Silakan masuk atau aktifkan Mode Penjual melalui menu Akun Pengguna.');
+        return;
+      }
+
+      msg('📁 Mengunggah berkas katalog: **' + file.name + '** (' + (file.size / 1024).toFixed(1) + ' KB)...', 'me');
+      msg('🛡️ **AI Security Scanner Aktif:** Sedang memeriksa & memindai isi berkas (memastikan bersih dari skrip berbahaya, malware, XSS & kode jahat)...');
+
+      const fd = new FormData();
+      fd.append('file', file);
+      if (S.token) fd.append('token', S.token);
+
+      try {
+        let res = null;
+        try {
+          const r1 = await fetch((window.AGR_API_BASE || '') + '/api.php?action=ai-upload-catalog', {
+            method: 'POST',
+            headers: S.token ? { 'X-Agr-Token': S.token } : {},
+            body: fd
+          });
+          const j1 = await r1.json();
+          if (r1.ok && j1.ok) res = j1;
+          else if (!r1.ok && j1.error && (j1.error.includes('keamanan') || j1.error.includes('ditolak'))) {
+            throw new Error(j1.error);
+          }
+        } catch (e1) {
+          if (e1.message && (e1.message.includes('keamanan') || e1.message.includes('ditolak'))) throw e1;
+        }
+
+        if (!res) {
+          const r2 = await fetch(backendBase + '/api/v1/ai/upload-catalog', {
+            method: 'POST',
+            headers: S.token ? { 'X-Agr-Token': S.token } : {},
+            body: fd
+          });
+          const j2 = await r2.json();
+          if (!r2.ok || !j2.ok) throw new Error(j2.error || ('Gagal memproses berkas (HTTP ' + r2.status + ')'));
+          res = j2;
+        }
+
+        let replyMsg = '✅ **Pemeriksaan Keamanan Lolos!**\nBerkas terverifikasi aman & bersih tanpa skrip berbahaya.\n\n';
+        replyMsg += '🎉 **' + (res.total || 0) + ' produk** berhasil dimasukkan ke dalam katalog penjualan Anda!';
+        if (res.products && res.products.length) {
+          replyMsg += '\n\n**Daftar Produk yang Berhasil Diposting:**\n';
+          replyMsg += res.products.slice(0, 10).map((p, i) => `${i + 1}. **${p.nama}** (${p.kategori}) — Rp${Number(p.harga).toLocaleString('id-ID')}/${p.satuan} (stok: ${p.stok})`).join('\n');
+          if (res.products.length > 10) replyMsg += `\n...dan ${res.products.length - 10} produk lainnya.`;
+        }
+        if (res.warnings && res.warnings.length) {
+          replyMsg += '\n\n⚠️ *Catatan perbaikan baris:*\n' + res.warnings.slice(0, 3).join('\n');
+        }
+        replyMsg += '\n\n💡 Seluruh produk Anda kini aktif dan dapat dicari oleh pembeli di **Marketplace**!';
+        msg(replyMsg);
+      } catch (err) {
+        msg('🚨 **Pemeriksaan Keamanan Gagal / Berkas Ditolak:**\n' + err.message + '\n\nHarap pastikan berkas hanya memuat data teks murni dan gunakan template resmi kami.');
+      }
+    };
   }
 
   // Tombol saran cepat

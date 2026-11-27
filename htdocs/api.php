@@ -458,6 +458,151 @@ switch ($action) {
         http_response_code($code ?: 200); echo $res; exit;
     }
 
+    /* ---- AI ASSISTANT: upload & scan katalog produk masal ---- */
+    case 'ai-upload-catalog': {
+        $u = require_session($token, 'penjual');
+        $file = $_FILES['file'] ?? null;
+        if (!$file || empty($file['tmp_name'])) {
+            err('Berkas katalog tidak ditemukan. Pilih berkas .csv atau .json', 400);
+        }
+        $rawBytes = file_get_contents($file['tmp_name']);
+        if ($rawBytes === false || strlen($rawBytes) === 0) err('Berkas kosong', 400);
+        if (strlen($rawBytes) > 2 * 1024 * 1024) err('Ukuran berkas maksimal 2 MB', 400);
+
+        // Validasi ekstensi
+        $fname = strtolower((string)($file['name'] ?? 'catalog.csv'));
+        $ext = pathinfo($fname, PATHINFO_EXTENSION);
+        if (!in_array($ext, ['csv', 'txt', 'tsv', 'json'], true)) {
+            err('Ekstensi berkas tidak diizinkan. Hanya menerima .csv atau .json', 400);
+        }
+
+        // 1. Cek binary header (MZ, ELF, NULL bytes)
+        $prefix = substr($rawBytes, 0, 4);
+        if (strpos($prefix, "MZ") === 0 || strpos($prefix, "\x7fELF") === 0) {
+            err('Berkas ditolak: Terdeteksi file biner/executable berbahaya', 400);
+        }
+        if (strpos($rawBytes, "\x00") !== false) {
+            err('Berkas ditolak: Mengandung null bytes tersembunyi', 400);
+        }
+
+        // 2. Cek skrip berbahaya / injeksi kode (XSS, PHP, Shell, DDE)
+        $dangerous = [
+            '/<script\b/i' => 'Tag <script> berbahaya',
+            '/javascript\s*:/i' => 'Skrip javascript:',
+            '/vbscript\s*:/i' => 'Skrip vbscript:',
+            '/<\?php/i' => 'Injeksi PHP tag <?php',
+            '/<\?=/i' => 'Injeksi PHP short tag',
+            '/<%/i' => 'Injeksi tag template <%',
+            '/\b(eval|passthru|exec|system|shell_exec|popen|proc_open)\s*\(/i' => 'Fungsi eksekusi perintah sistem',
+            '/(cmd\.exe|\/bin\/sh|\/bin\/bash|powershell)/i' => 'Referensi perintah shell',
+            '/on\w+\s*=/i' => 'Event handler HTML (onload/onerror/onclick)',
+            '/<iframe\b/i' => 'Tag <iframe>',
+            '/<object\b/i' => 'Tag <object>'
+        ];
+        foreach ($dangerous as $pat => $desc) {
+            if (preg_match($pat, $rawBytes)) {
+                err("Pemeriksaan keamanan gagal: $desc terdeteksi dalam berkas!", 400);
+            }
+        }
+
+        // 3. Bila Flask URL tersedia, forward ke backend Flask VPS
+        if (!empty($CFG['flask_url']) && function_exists('curl_init')) {
+            $ch = curl_init(rtrim($CFG['flask_url'], '/') . '/api/v1/ai/upload-catalog');
+            $cfile = new CURLFile($file['tmp_name'], $file['type'] ?: 'text/csv', $file['name']);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => ['file' => $cfile, 'token' => $token],
+                CURLOPT_HTTPHEADER => ['X-Agr-Token: ' . $token],
+                CURLOPT_TIMEOUT => 30
+            ]);
+            $res = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($res && $code >= 200 && $code < 300) {
+                http_response_code($code); echo $res; exit;
+            }
+        }
+
+        // 4. Proses langsung ke database Supabase
+        $lines = preg_split('/\r\n|\r|\n/', trim($rawBytes));
+        if (count($lines) < 2) err('Berkas tidak berisi baris data produk', 400);
+
+        $delimiter = strpos($lines[0], "\t") !== false ? "\t" : ",";
+        $header = str_getcsv(array_shift($lines), $delimiter);
+        $header = array_map(function($h) {
+            return strtolower(trim(preg_replace('/[^a-zA-Z0-9_]/', '_', (string)$h)));
+        }, $header);
+
+        $validCats = ['pertanian' => 'Pertanian', 'perkebunan' => 'Perkebunan', 'perikanan' => 'Perikanan', 'peternakan' => 'Peternakan'];
+        $created = [];
+        $errors = [];
+
+        foreach ($lines as $idx => $line) {
+            if (trim($line) === '') continue;
+            $row = str_getcsv($line, $delimiter);
+            if (count($row) < 3) continue;
+            $data = [];
+            foreach ($header as $i => $k) {
+                $data[$k] = trim((string)($row[$i] ?? ''));
+            }
+
+            $nama = $data['nama_produk'] ?? ($data['nama'] ?? ($data['nama_product'] ?? ''));
+            if ($nama === '') { $errors[] = "Baris #" . ($idx + 2) . ": nama_produk kosong"; continue; }
+
+            $catRaw = strtolower($data['kategori'] ?? ($data['category'] ?? ''));
+            $cat = $validCats[$catRaw] ?? null;
+            if (!$cat) {
+                if (preg_match('/cabai|tomat|sayur|bawang|beras|jagung/i', $nama)) $cat = 'Pertanian';
+                elseif (preg_match('/kopi|sawit|teh|kakao|karet/i', $nama)) $cat = 'Perkebunan';
+                elseif (preg_match('/ikan|lele|nila|udang|gurame/i', $nama)) $cat = 'Perikanan';
+                elseif (preg_match('/sapi|kambing|ayam|bebek|telur|babi/i', $nama)) $cat = 'Peternakan';
+                else { $errors[] = "Baris #" . ($idx + 2) . " ($nama): Kategori tidak valid"; continue; }
+            }
+
+            $harga = (float)preg_replace('/[^\d.]/', '', (string)($data['harga'] ?? '0'));
+            if ($harga <= 0) { $errors[] = "Baris #" . ($idx + 2) . " ($nama): Harga tidak valid"; continue; }
+
+            $satuan = strtolower(trim((string)($data['satuan'] ?? 'kg'))) ?: 'kg';
+            $stok = (int)preg_replace('/[^\d]/', '', (string)($data['stok'] ?? '100')) ?: 100;
+            $qmin = (int)preg_replace('/[^\d]/', '', (string)($data['kuota_minimum'] ?? '1')) ?: 1;
+            $qmax = !empty($data['kuota_maksimum']) ? (int)preg_replace('/[^\d]/', '', (string)$data['kuota_maksimum']) : null;
+            $sub = trim((string)($data['sub_kategori'] ?? ($data['subkategori'] ?? 'Umum'))) ?: 'Umum';
+            $jenis = trim((string)($data['jenis'] ?? ($data['varietas'] ?? '-'))) ?: '-';
+            $desc = trim((string)($data['deskripsi'] ?? '')) ?: "Produk $nama segar berkualitas langsung dari penjual.";
+            $foto = trim((string)($data['foto'] ?? ''));
+
+            $payload = [
+                'nama_product' => $nama,
+                'kategori' => $cat,
+                'sub_kategori' => $sub,
+                'jenis' => $jenis,
+                'harga' => $harga,
+                'satuan' => $satuan,
+                'stok' => $stok,
+                'kuota_minimum' => $qmin,
+                'kuota_maksimum' => $qmax,
+                'deskripsi' => $desc,
+                'foto' => $foto
+            ];
+
+            try {
+                $res = sb_rpc('agr_product_create', ['p_token' => $token, 'p_payload' => $payload]);
+                $created[] = ['nama' => $nama, 'kategori' => $cat, 'harga' => $harga, 'satuan' => $satuan, 'stok' => $stok];
+            } catch (Exception $e) {
+                $errors[] = "Gagal menyimpan $nama: " . $e->getMessage();
+            }
+        }
+
+        out([
+            'ok' => true,
+            'message' => "Verifikasi keamanan sukses (bebas skrip berbahaya). " . count($created) . " produk berhasil dimasukkan ke katalog.",
+            'total' => count($created),
+            'products' => $created,
+            'warnings' => $errors
+        ]);
+    }
+
     /* ---- BLOCKCHAIN / DOMPET CRYPTO bridge ---- */
     case 'crypto': {
         if ($CFG['flask_url'] === '') err('Dompet crypto butuh backend Flask (set AGR_ID_API_URL)', 503);

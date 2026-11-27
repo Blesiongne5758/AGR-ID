@@ -1,0 +1,9 @@
+nama_produk,kategori,sub_kategori,jenis,harga,satuan,stok,kuota_minimum,kuota_maksimum,deskripsi,foto
+Cabai Merah Keriting,Pertanian,Sayuran,Keriting,45000,kg,250,5,100,Cabai merah segar baru panen dari petani binaan Brebes,
+Tomat Cherry Merah,Pertanian,Sayuran,Cherry,28000,kg,150,2,,Tomat manis segar kualitas hidroponik siap kirim,
+Kopi Arabika Gayo,Perkebunan,Biji & Daun,Arabika,125000,kg,80,1,,Biji kopi hijau (green beans) grade 1 single origin Aceh Gayo,
+Ikan Nila Merah Hidup,Perikanan,Air Tawar,Nila Merah,32000,kg,500,10,,Ikan nila segar sehat dari tambak air mengalir siap konsumsi,
+Ayam Broiler Karkas Segar,Peternakan,Unggas,Broiler,38000,kg,200,5,,Ayam karkas segar higienis bersertifikat halal,
+Bawang Merah Brebes Super,Pertanian,Sayuran,Bima Brebes,36000,kg,300,5,,Bawang merah kering panen simpan awet aroma tajam,
+Jahe Merah Segar,Pertanian,Rempah & Herbal,Jahe Merah,42000,kg,100,2,,Jahe merah rimpang tua berkualitas untuk olahan jamu/ekstrak,
+Udang Vaname Segar,Perikanan,Air Laut,Vaname,75000,kg,120,5,,Udang vaname size 40-50 segar tambak pesisir,

@@ -1400,3 +1400,38 @@ html.dark .chat-quick-btn {
   border-color: rgba(94, 186, 137, 0.35) !important;
 }
 
+/* --- Attach / Upload file button --- */
+.chat-attach-btn {
+  flex: 0 0 auto;
+  height: 48px;
+  min-width: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 1.1rem;
+  background: #f7faf8;
+  border: 1.5px solid #c4d7ce;
+  color: var(--green);
+  transition: background .18s, border-color .18s, transform .18s;
+  user-select: none;
+}
+.chat-attach-btn:hover {
+  background: var(--green2);
+  color: #fff;
+  border-color: var(--green2);
+  transform: translateY(-1px);
+}
+.chat-attach-btn input[type=file] { display: none; }
+html.dark .chat-attach-btn {
+  background: #192e22;
+  color: #a7f3d0;
+  border-color: rgba(94, 186, 137, 0.35);
+}
+html.dark .chat-attach-btn:hover {
+  background: var(--green2);
+  color: #fff;
+  border-color: var(--green2);
+}
+

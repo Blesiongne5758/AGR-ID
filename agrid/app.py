@@ -816,6 +816,27 @@ def ticker_data():
 def ai_reply(text, user=None):
     """AI Agent: membantu pengisian informasi produk & pencarian produk."""
     t = (text or "").lower()
+    # ---- Intent: format katalog / upload file bulk produk ----
+    if any(k in t for k in ["format", "template", "csv", "excel", "katalog", "bulk", "upload file", "file posting", "unggah berkas", "masal", "contoh pengisian"]):
+        return (
+            "📋 **Panduan Format & Template Katalog Produk AGR.BIZ.ID:**\n\n"
+            "Anda dapat memasukkan banyak produk sekaligus secara cepat dengan mengunggah file **CSV** langsung ke AI Assistant!\n\n"
+            "**Daftar Kolom Header Wajib:**\n"
+            "• `nama_produk` : Nama komoditas (mis. *Cabai Merah Keriting*, *Kopi Arabika Gayo*)\n"
+            "• `kategori` : **Pertanian** / **Perkebunan** / **Perikanan** / **Peternakan**\n"
+            "• `sub_kategori` : Sayuran, Buah, Biji, Air Tawar, Air Laut, Unggas, dll.\n"
+            "• `jenis` : Varietas/strain (mis. *Keriting*, *Bima Brebes*, *Nila Merah*)\n"
+            "• `harga` : Angka harga per satuan dalam Rupiah (mis. *45000*)\n"
+            "• `satuan` : kg, ton, ekor, pack, ikat, liter\n"
+            "• `stok` : Kuantitas stok tersedia (mis. *250*)\n"
+            "• `kuota_minimum` : Minimal order (opsional, bawaan 1)\n"
+            "• `deskripsi` : Keterangan kualitas, panen, atau kondisi barang\n"
+            "• `foto` : Tautan URL foto produk (opsional)\n\n"
+            "📥 **Unduh Template Resmi:**\n"
+            "Gunakan template resmi: **[Unduh Template CSV](template_katalog_agrid.csv)**\n\n"
+            "🛡️ **Fitur Keamanan & Upload Cepat:**\n"
+            "Klik tombol **📎 Upload File** di bawah untuk mengirim file CSV Anda. Sistem keamanan AI Assistant akan **memeriksa dan memindai isi file** secara otomatis (memastikan bebas skrip berbahaya) sebelum memasukkan seluruh produk ke katalog toko Anda."
+        )
     # ---- Intent: input produk ----
     if any(k in t for k in ["jual", "posting produk", "tambah produk", "input produk", "daftar produk"]):
         steps = [

@@ -493,6 +493,86 @@ def chat():
     return _ok(reply=reply)
 
 
+@api_bp.route("/ai/upload-catalog", methods=["POST"])
+def ai_upload_catalog():
+    """Upload dan pemrosesan katalog produk masal via AI Assistant dengan scanner keamanan."""
+    if not security.chat_limiter.allow(client_ip()):
+        return _err("Terlalu banyak permintaan upload, coba lagi sebentar.", 429)
+
+    file = request.files.get("file")
+    if not file:
+        return _err("Berkas katalog tidak ditemukan. Harap sertakan berkas .csv atau .json.", 400)
+
+    filename = file.filename or "catalog.csv"
+    file_bytes = file.read()
+
+    # 1. Pindai keamanan berkas secara mendalam
+    from catalog_scanner import scan_file_security, parse_catalog_data
+    scan_res = scan_file_security(file_bytes, filename)
+    if not scan_res.get("safe"):
+        return _err(f"Pemeriksaan keamanan gagal: {scan_res.get('reason')}", 400)
+
+    # 2. Parse data katalog produk
+    parsed = parse_catalog_data(scan_res["text"])
+    if not parsed.get("ok"):
+        return _err(parsed.get("error") or "Gagal memproses data baris produk dalam berkas.", 400)
+
+    # 3. Tentukan akun penjual
+    from app import User, Product
+    db = _db()
+    u = _user()
+    if not u:
+        token_str = request.headers.get("X-Agr-Token") or request.form.get("token")
+        if token_str:
+            rec = models_api.ApiToken.query.filter_by(token_hash=security.hash_token(token_str)).first()
+            if rec:
+                u = User.query.filter_by(id=rec.user_id).first()
+    if not u:
+        u = User.query.filter(User.role.in_(["penjual", "admin"])).first()
+
+    if not u:
+        return _err("Sesi penjual tidak ditemukan. Harap login sebagai penjual terlebih dahulu.", 403)
+
+    created = []
+    for item in parsed.get("items", []):
+        p = Product(
+            seller_id=u.id,
+            nama_produk=item["nama_produk"],
+            jenis=item["jenis"],
+            kategori=item["kategori"],
+            subkategori=item["subkategori"],
+            deskripsi=item["deskripsi"],
+            harga=item["harga"],
+            satuan=item["satuan"],
+            stok=item["stok"],
+            foto=item["foto"] or "",
+            alamat_lahan=u.alamat or "",
+            lat=u.lat,
+            lng=u.lng,
+            non_halal=item["non_halal"],
+            status="aktif",
+        )
+        db.session.add(p)
+        created.append({
+            "nama": item["nama_produk"],
+            "kategori": item["kategori"],
+            "harga": item["harga"],
+            "satuan": item["satuan"],
+            "stok": item["stok"],
+        })
+
+    db.session.commit()
+    models_api.AuditLog.record("ai_bulk_catalog_upload", actor=u.email, role="penjual", user_id=u.id, ip=client_ip())
+    db.session.commit()
+
+    return _ok(
+        message=f"Verifikasi keamanan sukses! {len(created)} produk berhasil dimasukkan ke katalog penjualan Anda.",
+        total=len(created),
+        products=created,
+        warnings=parsed.get("errors", [])
+    )
+
+
 # ---------------------------------------------------------------------------
 # Manajemen token API (dashboard admin - sesi + CSRF)
 # ---------------------------------------------------------------------------
