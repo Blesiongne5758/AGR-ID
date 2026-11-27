@@ -316,7 +316,122 @@ function cardProduk(p){
       <button class="btn btn-primary btn-sm liat" data-id="${p.id}">Lihat &amp; Tawar</button>
     </div></div>`;
 }
+// Versi kartu produk untuk Dashboard Penjual — dilengkapi tombol edit foto
+function cardProdukSeller(p){
+  const nh = NONHALAL.includes(p.sub_kategori);
+  const hasFoto = !!fotoP(p);
+  return `<div class="card prod seller-card" data-id="${p.id}">
+    <div class="foto-wrap">
+      ${hasFoto
+        ? `<img loading="lazy" src="${fotoP(p)}" alt="${esc(p.nama_product||p.nama)}" class="prod-img">`
+        : `<div class="ph no-foto">🌾<span class="no-foto-label">Belum ada foto</span></div>`}
+      <button class="btn-edit-foto" data-id="${p.id}" data-nama="${esc(p.nama_product||p.nama||'')}" title="Edit foto produk">
+        ${hasFoto ? '✏️ Ganti Foto' : '📷 Tambah Foto'}
+      </button>
+    </div>
+    <div class="card-b">
+      <div class="row1"><h3>${esc(p.nama_product||p.nama)}</h3>${nh?'<span class="badge b-haram">⚠️ Non Halal</span>':''}</div>
+      <p class="muted">${esc(p.kategori)} › ${esc(p.sub_kategori||p.subkategori||'-')} · ${esc(p.jenis||'')}</p>
+      <p class="price">${rp(p.harga)}<small> /${esc(p.satuan)}</small></p>
+      <p class="muted">Stok: ${p.stok} · 📍 ${esc(p.alamat_lahan||'-')}</p>
+      <button class="btn btn-primary btn-sm liat" data-id="${p.id}">Lihat &amp; Tawar</button>
+    </div></div>`;
+}
 function bindKartu(){ document.querySelectorAll('.liat').forEach(b=>b.onclick=()=>location.hash=`#/produk/${b.dataset.id}`); }
+
+// Modal edit/tambah foto produk
+function bindFotoEdit(){
+  document.querySelectorAll('.btn-edit-foto').forEach(btn=>{
+    btn.onclick = ()=>bukaModalFoto(btn.dataset.id, btn.dataset.nama);
+  });
+}
+function bukaModalFoto(produkId, namaProduk){
+  // Hapus modal lama jika ada
+  const lama = document.getElementById('modalFoto');
+  if(lama) lama.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'modalFoto';
+  modal.className = 'modal-foto-backdrop';
+  modal.innerHTML = `
+    <div class="modal-foto-box">
+      <button class="modal-foto-close" id="mfClose">✕</button>
+      <h3>📷 Foto Produk</h3>
+      <p class="muted" style="margin-top:-6px;margin-bottom:14px;">${esc(namaProduk)}</p>
+      <div id="mfPreviewWrap" class="mf-preview-wrap" style="display:none;">
+        <img id="mfPreview" class="mf-preview-img" src="" alt="Preview foto">
+      </div>
+      <div class="mf-upload-opts">
+        <label class="btn btn-outline mf-upload-btn">
+          🗂️ Pilih dari File
+          <input type="file" id="mfFile" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none">
+        </label>
+        <label class="btn btn-outline mf-upload-btn">
+          📸 Ambil dengan Kamera
+          <input type="file" id="mfCamera" accept="image/*" capture="environment" style="display:none">
+        </label>
+      </div>
+      <p id="mfInfo" class="muted small" style="margin-top:10px;">Format: JPG/PNG/WebP · Maks 5 MB</p>
+      <div id="mfActions" style="display:none;margin-top:14px;display:none;">
+        <button class="btn btn-primary wide" id="mfSave">💾 Simpan Foto</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+
+  let selectedFile = null;
+  const preview = ()=>{
+    if(!selectedFile) return;
+    if(selectedFile.size > 5*1024*1024){ toast('Ukuran foto maksimal 5 MB'); selectedFile=null; return; }
+    const reader = new FileReader();
+    reader.onload = e=>{
+      document.getElementById('mfPreview').src = e.target.result;
+      document.getElementById('mfPreviewWrap').style.display = 'block';
+      document.getElementById('mfActions').style.display = 'block';
+      document.getElementById('mfInfo').textContent = `✅ ${selectedFile.name} (${(selectedFile.size/1024).toFixed(0)} KB) siap diupload`;
+    };
+    reader.readAsDataURL(selectedFile);
+  };
+
+  document.getElementById('mfFile').onchange = e=>{ selectedFile=e.target.files[0]; preview(); };
+  document.getElementById('mfCamera').onchange = e=>{ selectedFile=e.target.files[0]; preview(); };
+  document.getElementById('mfClose').onclick = ()=>modal.remove();
+  modal.onclick = e=>{ if(e.target===modal) modal.remove(); };
+
+  document.getElementById('mfSave').onclick = async()=>{
+    if(!selectedFile){ toast('Pilih foto terlebih dahulu'); return; }
+    const btn = document.getElementById('mfSave');
+    btn.disabled = true; btn.textContent = '⏳ Mengupload...';
+    document.getElementById('mfInfo').textContent = 'Sedang mengunggah foto ke server...';
+    try{
+      // Upload foto ke storage (instabox VPS / cloud)
+      let fotoUrl = '';
+      try{
+        fotoUrl = await uploadCloud(selectedFile, 'public', 'product');
+      }catch(ue){
+        // Fallback: upload via api.php upload-media
+        const fd = new FormData();
+        fd.append('file', selectedFile);
+        fd.append('purpose', 'product');
+        fd.append('token', S.token||'');
+        const r = await fetch('api.php?action=upload-media', {method:'POST', body:fd});
+        const j = await r.json();
+        if(!j.ok) throw new Error(j.message||'Upload gagal');
+        fotoUrl = j.url || j.public_id || '';
+      }
+      if(!fotoUrl) throw new Error('URL foto tidak diterima dari server');
+      // Simpan URL foto ke produk via product-update
+      await api('product-update',{method:'POST', body:{id:+produkId, foto:fotoUrl}});
+      toast('✅ Foto berhasil disimpan!');
+      modal.remove();
+      // Refresh dashboard penjual
+      renderers.dashPenjual();
+    }catch(e){
+      toast('❌ '+e.message);
+      btn.disabled = false; btn.textContent = '💾 Simpan Foto';
+      document.getElementById('mfInfo').textContent = 'Gagal: '+e.message;
+    }
+  };
+}
 
 renderers.market = async (qs) => {
   const kat = qs.get('kategori')||'', sub = qs.get('sub')||'', q = qs.get('q')||'';
@@ -726,7 +841,7 @@ renderers.dashPenjual = async () => {
    <div id="tabP"></div>`;
   const show=t=>{ $('#tabsP').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     const box=$('#tabP');
-    if(t==='prod') box.innerHTML=`<a class="btn btn-primary mb" href="#/produk-baru">＋ Produk Baru</a><div class="grid">${prods.map(cardProduk).join('')||'<p class="muted">Belum ada produk.</p>'}</div>`;
+    if(t==='prod') box.innerHTML=`<a class="btn btn-primary mb" href="#/produk-baru">＋ Produk Baru</a><div class="grid">${prods.map(cardProdukSeller).join('')||'<p class="muted">Belum ada produk.</p>'}</div>`;
     if(t==='ofr') box.innerHTML=tbl(['Produk','Tawaran','Jumlah','Status','Aksi'],offers.map(o=>{
       const pr=prods.find(p=>p.id===o.product_id)||{};
       return [pr.nama_product||('#'+o.product_id),rp(o.harga_tawar)+'/'+esc(pr.satuan||'unit'),o.jumlah,badge(o.status),
@@ -735,6 +850,7 @@ renderers.dashPenjual = async () => {
       `<button class="btn btn-sm btn-primary ok" data-id="${x.id}">Setuju</button> <button class="btn btn-sm btn-danger no" data-id="${x.id}">Tolak</button>`])) || '<p class="muted">Tidak ada antrean pelunasan.</p>';
     if(t==='rpt') box.innerHTML=tbl(['ID','Total','Potongan Platform','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada transaksi.</p>';
     bindKartu();
+    bindFotoEdit();
     box.querySelectorAll('.tr,.tol').forEach(b=>b.onclick=async()=>{ try{ await api('offer-respond',{method:'POST',body:{id:+b.dataset.id,status:b.classList.contains('tr')?'terima':'ditolak'}}); toast('Penawaran '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.ok,.no').forEach(b=>b.onclick=async()=>{ try{ await api('pelunasan-respond',{method:'POST',body:{transaction_id:+b.dataset.id,keputusan:b.classList.contains('ok')?'setuju':'tolak'}}); toast('Pelunasan '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.lbukti').forEach(a=>a.onclick=async e=>{ e.preventDefault(); try{ const r=await api('media-private-url',{qs:'public_id='+encodeURIComponent(a.dataset.bukti)}); window.open(r.url,'_blank'); }catch(err){toast(err.message);} });

@@ -1435,3 +1435,163 @@ html.dark .chat-attach-btn:hover {
   border-color: var(--green2);
 }
 
+
+/* ============================================================
+   SELLER PRODUCT CARD — Edit Foto Produk
+   ============================================================ */
+.seller-card { position: relative; overflow: visible; }
+.foto-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px 13px 0 0;
+  min-height: 160px;
+  background: #f1f5f2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.foto-wrap .prod-img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  display: block;
+}
+.foto-wrap .ph.no-foto {
+  width: 100%;
+  height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  gap: 6px;
+  background: #eef4f0;
+  border-radius: 13px 13px 0 0;
+}
+.no-foto-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.btn-edit-foto {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: rgba(39,51,46,0.82);
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background .18s, transform .18s;
+  z-index: 5;
+  white-space: nowrap;
+}
+.btn-edit-foto:hover {
+  background: var(--green2);
+  transform: translateY(-1px);
+}
+html.dark .foto-wrap { background: #14241b; }
+html.dark .foto-wrap .ph.no-foto { background: #192e22; }
+html.dark .btn-edit-foto { background: rgba(10,22,16,0.9); }
+html.dark .btn-edit-foto:hover { background: var(--green2); }
+
+/* ============================================================
+   MODAL EDIT FOTO PRODUK
+   ============================================================ */
+.modal-foto-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10,20,15,0.65);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: mfFadeIn .18s ease;
+}
+@keyframes mfFadeIn { from{opacity:0} to{opacity:1} }
+.modal-foto-box {
+  background: #fff;
+  border-radius: 20px;
+  padding: 28px 26px 24px;
+  width: 100%;
+  max-width: 420px;
+  position: relative;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+  animation: mfSlideUp .22s ease;
+}
+@keyframes mfSlideUp { from{transform:translateY(24px);opacity:0} to{transform:translateY(0);opacity:1} }
+.modal-foto-box h3 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+  color: var(--green);
+}
+.modal-foto-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  background: none;
+  border: none;
+  font-size: 1.1rem;
+  cursor: pointer;
+  color: var(--muted);
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background .15s;
+}
+.modal-foto-close:hover { background: #f0f0f0; color: var(--txt); }
+.mf-preview-wrap {
+  margin-bottom: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+}
+.mf-preview-img {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.mf-upload-opts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mf-upload-btn {
+  flex: 1 1 140px;
+  min-width: 130px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 44px;
+  font-size: 0.88rem;
+  font-weight: 650;
+  border-radius: 11px;
+  text-align: center;
+  border: 1.5px solid var(--green2);
+  color: var(--green2) !important;
+  background: #fff;
+  transition: background .18s, color .18s;
+}
+.mf-upload-btn:hover {
+  background: var(--green2);
+  color: #fff !important;
+}
+html.dark .modal-foto-box {
+  background: #14241b;
+  color: #f1f5f9;
+  border: 1px solid rgba(94,186,137,0.25);
+}
+html.dark .modal-foto-close:hover { background: #1b2f23; }
+html.dark .mf-preview-wrap { border-color: rgba(94,186,137,0.3); }
+html.dark .mf-upload-btn { background: #192e22; border-color: rgba(94,186,137,0.4); color: #a7f3d0 !important; }
+html.dark .mf-upload-btn:hover { background: var(--green2); color: #fff !important; }
