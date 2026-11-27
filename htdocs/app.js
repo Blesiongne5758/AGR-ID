@@ -1159,20 +1159,36 @@ renderers.dashPenjual = async () => {
         o.status==='menunggu'?`<button class="btn btn-sm btn-primary tr" data-id="${o.id}">Terima</button> <button class="btn btn-sm btn-danger tol" data-id="${o.id}">Tolak</button>`:''];})) || '<p class="muted">Belum ada penawaran masuk.</p>';
     if(t==='pln') box.innerHTML=tbl(['Transaksi','Total','DP','Catatan','Bukti','Keputusan'],pel.map(x=>[`TX-${x.id}`,rp(x.harga_total),rp(x.dp),esc(x.catatan_pelunasan||'-'),x.bukti_transfer?`<a href="#" class="lbukti" data-bukti="${esc(x.bukti_transfer)}">Lihat bukti</a>`:'<span class="muted">(tanpa file)</span>',
       `<button class="btn btn-sm btn-primary ok" data-id="${x.id}">Setuju</button> <button class="btn btn-sm btn-danger no" data-id="${x.id}">Tolak</button>`])) || '<p class="muted">Tidak ada antrean pelunasan.</p>';
-    if(t==='rpt') box.innerHTML=tbl(['ID','Total','Potongan Platform','Status','Tanggal','Serah Terima'],tx.map(x=>[
-      x.id,
-      rp(x.harga_total),
-      rp(x.potongan_platform||0),
-      badge(x.status),
-      (x.created_at||'').slice(0,10),
-      x.status!=='completed' ? `<button class="btn btn-sm btn-outline btn-scan-pickup" data-id="${x.id}">📷 Validasi Terima Barang</button>` : '✅ Selesai'
-    ])) || '<p class="muted">Belum ada transaksi.</p>';
+    if(t==='rpt') box.innerHTML=`
+      <div class="panel" style="margin-bottom:14px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:0.85rem;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:1.4rem;">🤖</span>
+        <div><b>Pencatatan Otomatis AI Assistant Aktif:</b> Seluruh transaksi dengan bukti bayar yang telah disetujui otomatis masuk dan direkap ke dalam Laporan Penjualan Anda.</div>
+      </div>
+      ${tbl(['ID','Total','Potongan Platform','Status','Tanggal','Serah Terima'],tx.map(x=>[
+        x.id,
+        rp(x.harga_total),
+        rp(x.potongan_platform||0),
+        badge(x.status),
+        (x.created_at||'').slice(0,10),
+        x.status!=='completed' ? `<button class="btn btn-sm btn-outline btn-scan-pickup" data-id="${x.id}">📷 Validasi Terima Barang</button>` : '✅ Selesai'
+      ])) || '<p class="muted">Belum ada transaksi.</p>'}`;
     bindKartu();
     bindFotoEdit();
     bindSellerActions();
     box.querySelectorAll('.btn-scan-pickup').forEach(b=>b.onclick=()=>modalScanTerimaBarang(b.dataset.id));
     box.querySelectorAll('.tr,.tol').forEach(b=>b.onclick=async()=>{ try{ await api('offer-respond',{method:'POST',body:{id:+b.dataset.id,status:b.classList.contains('tr')?'terima':'ditolak'}}); toast('Penawaran '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
-    box.querySelectorAll('.ok,.no').forEach(b=>b.onclick=async()=>{ try{ await api('pelunasan-respond',{method:'POST',body:{transaction_id:+b.dataset.id,keputusan:b.classList.contains('ok')?'setuju':'tolak'}}); toast('Pelunasan '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
+    box.querySelectorAll('.ok,.no').forEach(b=>b.onclick=async()=>{
+      const setuju = b.classList.contains('ok');
+      try{
+        await api('pelunasan-respond',{method:'POST',body:{transaction_id:+b.dataset.id,keputusan:setuju?'setuju':'tolak'}});
+        if(setuju){
+          toast('✅ Pembayaran diterima! AI Assistant telah memasukkan transaksi ke Laporan Penjualan & Pembelian.');
+        } else {
+          toast('Pembayaran ditolak.');
+        }
+        renderers.dashPenjual();
+      }catch(e){toast(e.message);}
+    });
     box.querySelectorAll('.lbukti').forEach(a=>a.onclick=async e=>{ e.preventDefault(); try{ const r=await api('media-private-url',{qs:'public_id='+encodeURIComponent(a.dataset.bukti)}); window.open(r.url,'_blank'); }catch(err){toast(err.message);} });
   };
   $('#tabsP').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('prod');
@@ -1195,7 +1211,12 @@ renderers.dashPembeli = async () => {
       
       const qrBtn = `<button class="btn btn-sm btn-outline btn-show-pickup-qr" data-id="${x.id}" title="Tunjukkan QR ini ke penjual saat ambil barang">📱 QR Ambil</button>`;
       return [x.id,rp(x.harga_total),rp(x.dp),esc(x.metode_bayar||'-'),badge(x.status),aksi.join(' '),qrBtn];})) || '<p class="muted">Belum ada transaksi.</p>';
-    if(t==='rpt') box.innerHTML=tbl(['ID','Total','DP','Platform Fee','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.dp),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada laporan.</p>';
+    if(t==='rpt') box.innerHTML=`
+      <div class="panel" style="margin-bottom:14px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:0.85rem;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:1.4rem;">🤖</span>
+        <div><b>Pencatatan Otomatis AI Assistant Aktif:</b> Transaksi dengan bukti bayar yang diterima penjual otomatis tercatat dalam histori pengeluaran &amp; Laporan Pembelian Anda.</div>
+      </div>
+      ${tbl(['ID','Total','DP','Platform Fee','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.dp),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada laporan.</p>'}`;
     if(t==='fav') box.innerHTML=tbl(['Tipe','Target','Aksi'],favs.map(f=>[f.target_type,'#'+f.target_id,`<a class="btn btn-sm btn-outline" href="#/produk/${f.target_id}">Buka</a>`])) || '<p class="muted">Belum ada favorit.</p>';
     box.querySelectorAll('.bk').forEach(b=>b.onclick=()=>formBooking(b,+b.dataset.id,+b.dataset.p,+b.dataset.h,+b.dataset.j));
     box.querySelectorAll('.pay').forEach(b=>b.onclick=()=>formBayar(+b.dataset.id,+b.dataset.dp));

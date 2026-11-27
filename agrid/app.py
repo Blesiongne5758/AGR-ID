@@ -837,6 +837,20 @@ def ai_reply(text, user=None):
             "🛡️ **Fitur Keamanan & Upload Cepat:**\n"
             "Klik tombol **📎 Upload File** di bawah untuk mengirim file CSV Anda. Sistem keamanan AI Assistant akan **memeriksa dan memindai isi file** secara otomatis (memastikan bebas skrip berbahaya) sebelum memasukkan seluruh produk ke katalog toko Anda."
         )
+    # ---- Intent: bukti bayar, verifikasi transfer & laporan transaksi otomatis ----
+    if any(k in t for k in ["bukti bayar", "laporan", "laporan penjualan", "laporan pembelian", "approval", "pembayaran diterima", "terima uang", "verifikasi bayar"]):
+        return (
+            "🧾 **Pencatatan Otomatis Laporan Penjualan & Pembelian via AI Assistant:**\n\n"
+            "1️⃣ **Pembeli mengunggah Bukti Bayar**:\n"
+            "   Setelah transfer pelunasan atau biaya sistem, pembeli mengunggah bukti bayar (foto/resi/struk) dari menu **Dashboard Pembeli → Transaksi & Pelunasan**.\n\n"
+            "2️⃣ **Penjual Menerima & Menyetujui (Approval)**:\n"
+            "   Penjual memeriksa bukti di menu **Dashboard Penjual → Approval Pelunasan** lalu klik **Setuju**.\n\n"
+            "3️⃣ **AI Assistant Otomatis Memasukkan ke Laporan**:\n"
+            "   Begitu bukti disetujui, AI Assistant dan sistem secara otomatis mencatat transaksi ke:\n"
+            "   • **Laporan Penjualan Penjual**: Masuk ke omzet lunas, ringkasan per bulan, dan status pesanan.\n"
+            "   • **Laporan Pembelian Pembeli**: Tercatat sebagai pengeluaran transaksi resmi beserta tanggal & ID transaksi.\n"
+            "   • **Validasi Serah Terima**: Pembeli dan penjual juga dapat menyelesaikan order di tempat menggunakan fitur **📱 QR Ambil & 📷 Scan Terima Barang**."
+        )
     # ---- Intent: input produk ----
     if any(k in t for k in ["jual", "posting produk", "tambah produk", "input produk", "daftar produk"]):
         steps = [
