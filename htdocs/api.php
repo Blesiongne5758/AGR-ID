@@ -358,10 +358,14 @@ switch ($action) {
         $rows = sb('transaksi', 'GET', ['id=eq.' . $id]);
         if (!$rows) err('Transaksi tidak ditemukan', 404);
         if (!in_array($u['role'], ['admin']) && (int)$rows[0]['buyer_id'] !== (int)$u['id'] && (int)$rows[0]['seller_id'] !== (int)$u['id']) err('Bukan transaksi Anda', 403);
-        if ($rows[0]['status'] !== 'dikirim') err('Hanya transaksi berstatus dikirim yang dapat diselesaikan', 409);
+        // Izinkan penyelesaian jika status 'dikirim' ATAU status transaksi belum selesai saat serah terima barang langsung (ambil sendiri di tempat penjual)
+        $allowedStatuses = ['dikirim', 'lunas', 'dp_paid', 'menunggu_pembayaran', 'dp_pending'];
+        if (!in_array($rows[0]['status'], $allowedStatuses, true)) {
+            err('Status transaksi saat ini tidak dapat diselesaikan: ' . $rows[0]['status'], 409);
+        }
         sb('transaksi', 'PATCH', ['id=eq.' . $id], ['status' => 'completed']);
         if (!empty($rows[0]['booking_id'])) sb('bookings', 'PATCH', ['id=eq.' . $rows[0]['booking_id']], ['status' => 'completed']);
-        out(['ok' => true]);
+        out(['ok' => true, 'message' => 'Pesanan berhasil diserahkan dan diselesaikan']);
     }
 
     /* ---- TRANSAKSI & LAPORAN (dashboard) ---- */
@@ -674,7 +678,7 @@ switch ($action) {
             'qris' => trim((string)($b['qris'] ?? '')),
             'tujuan_tunai' => trim((string)($b['tujuan_tunai'] ?? '')),
         ];
-        if (strlen($cfg['rekening']) > 160 || strlen($cfg['qris']) > 500 || strlen($cfg['tujuan_tunai']) > 300) err('Data pembayaran terlalu panjang', 422);
+        if (strlen($cfg['rekening']) > 160 || strlen($cfg['qris']) > 1000 || strlen($cfg['tujuan_tunai']) > 300) err('Data pembayaran terlalu panjang', 422);
         $saved = sb_rpc('agr_seller_payment_settings_save', ['p_token' => $token, 'p_settings' => $cfg]);
         out(['ok' => true, 'settings' => is_array($saved) ? $saved : $cfg]);
     }
@@ -695,13 +699,21 @@ switch ($action) {
     }
 
     case 'checkout-config': {
-        $keys = ['fitur_pembayaran','fitur_booking_dp','fitur_biaya','persen_dp','biaya_penanganan','biaya_tambahan_flat'];
+        $keys = ['fitur_pembayaran','fitur_booking_dp','fitur_biaya','persen_dp','biaya_penanganan','biaya_tambahan_flat','qris_admin','rekening_admin'];
         $all = get_pengaturan(); $cfg = [];
         foreach ($all as $row) if (in_array($row['key'] ?? '', $keys, true)) $cfg[$row['key']] = $row['value'];
-        out(['payment_enabled' => ($cfg['fitur_pembayaran'] ?? '1') !== '0',
-            'dp_enabled' => ($cfg['fitur_booking_dp'] ?? '1') !== '0',
+        out([
+            'payment_enabled' => ($cfg['fitur_pembayaran'] ?? '1') !== '0',
+            // DP dinonaktifkan untuk saat ini
+            'dp_enabled' => false,
             'fees_enabled' => ($cfg['fitur_biaya'] ?? '1') !== '0',
-            'dp_percent' => (float)($cfg['persen_dp'] ?? 20)]);
+            'dp_percent' => 0.0,
+            'fee_percent' => 0.0,
+            // Biaya penanganan sistem ditetapkan Rp 10.000
+            'fee_flat' => 10000.0,
+            'qris_admin' => $cfg['qris_admin'] ?? 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=AGR-ID-BIAYA-PENANGANAN-10000',
+            'rekening_admin' => $cfg['rekening_admin'] ?? 'QRIS Admin AGR.BIZ.ID (Biaya Penanganan Sistem Rp 10.000)'
+        ]);
     }
 
     default:

@@ -541,6 +541,81 @@ function bukaModalFoto(produkId, namaProduk){
   };
 }
 
+// Modal Tampil QR Ambil Barang (Sisi Pembeli)
+function modalTampilQRPembeli(txId){
+  const lama = document.getElementById('modalQR');
+  if(lama) lama.remove();
+  const modal = document.createElement('div');
+  modal.id = 'modalQR';
+  modal.className = 'modal-foto-backdrop';
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent('AGRID-TX:'+txId)}`;
+  modal.innerHTML = `
+    <div class="modal-foto-box" style="max-width:380px;text-align:center;">
+      <button class="modal-foto-close" id="mqrClose">✕</button>
+      <h3 style="color:var(--green);margin-bottom:4px;">📱 QR Pengambilan Pesanan</h3>
+      <p class="muted small" style="margin-bottom:12px;">Tunjukkan QR Code ini kepada Penjual saat Anda mengambil barang di lokasi.</p>
+      <div style="background:#fff;padding:12px;border-radius:12px;display:inline-block;border:2px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,0.06);">
+        <img src="${qrUrl}" alt="QR Terima Barang" style="width:200px;height:200px;display:block;">
+      </div>
+      <p style="margin:12px 0 0;font-weight:700;font-size:1.1rem;letter-spacing:0.04em;">TX-${txId}</p>
+      <p class="muted small" style="margin-top:2px;">Penjual akan memindai / mengonfirmasi QR ini untuk memvalidasi bahwa barang telah diterima.</p>
+    </div>`;
+  document.body.appendChild(modal);
+  document.getElementById('mqrClose').onclick = ()=>modal.remove();
+  modal.onclick = e=>{ if(e.target===modal) modal.remove(); };
+}
+
+// Modal Validasi / Scan Terima Barang (Sisi Penjual)
+function modalScanTerimaBarang(defaultTxId){
+  const lama = document.getElementById('modalScan');
+  if(lama) lama.remove();
+  const modal = document.createElement('div');
+  modal.id = 'modalScan';
+  modal.className = 'modal-foto-backdrop';
+  modal.innerHTML = `
+    <div class="modal-foto-box" style="max-width:400px;text-align:center;">
+      <button class="modal-foto-close" id="mscClose">✕</button>
+      <div style="font-size:2.2rem;margin-bottom:6px;">📦📷</div>
+      <h3 style="color:var(--green);margin-bottom:4px;">Validasi Serah Terima Barang</h3>
+      <p class="muted small" style="margin-bottom:14px;">Masukkan ID Transaksi atau scan kode QR pengambilan dari aplikasi pembeli saat barang diserahkan.</p>
+      
+      <div style="text-align:left;margin-bottom:14px;">
+        <label style="font-size:0.85rem;font-weight:600;">ID Transaksi Pesanan
+          <input type="text" id="scanTxInput" class="input" placeholder="Misal: 12 atau AGRID-TX:12" value="${defaultTxId||''}">
+        </label>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-outline wide" id="mscBatal">Tutup</button>
+        <button class="btn btn-primary wide" id="mscKonfirmasi">✅ Selesaikan Order</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  document.getElementById('mscClose').onclick = ()=>modal.remove();
+  document.getElementById('mscBatal').onclick = ()=>modal.remove();
+  modal.onclick = e=>{ if(e.target===modal) modal.remove(); };
+
+  document.getElementById('mscKonfirmasi').onclick = async()=>{
+    let raw = document.getElementById('scanTxInput').value.trim();
+    if(!raw){ toast('Masukkan ID Transaksi'); return; }
+    if(raw.startsWith('AGRID-TX:')) raw = raw.replace('AGRID-TX:', '');
+    const txId = parseInt(raw, 10);
+    if(isNaN(txId)||txId<=0){ toast('ID Transaksi tidak valid'); return; }
+
+    const btn = document.getElementById('mscKonfirmasi');
+    btn.disabled = true; btn.textContent = '⏳ Memproses...';
+    try{
+      await api('tx-complete',{method:'POST', body:{transaction_id: txId}});
+      toast('✅ Validasi berhasil! Order telah selesai diserahkan ke pembeli.');
+      modal.remove();
+      renderers.dashPenjual();
+    }catch(e){
+      toast('❌ '+e.message);
+      btn.disabled = false; btn.textContent = '✅ Selesaikan Order';
+    }
+  };
+}
+
 renderers.market = async (qs) => {
   const kat = qs.get('kategori')||'', sub = qs.get('sub')||'', q = qs.get('q')||'';
   const prm = {...(kat&&{kategori:kat}),...(sub&&{sub_kategori:sub}),...(q&&{q})};
@@ -597,11 +672,67 @@ async function tampilDetail(id){
   const bc=$('#btnProductChat'); if(bc) bc.onclick=async()=>{try{const c=await api('chat-start',{method:'POST',body:{product_id:+id}});location.hash='#/pesan/'+c.id;}catch(e){toast(e.message);}};
   const bo=$('#btnOrder'); if(bo) bo.onclick=()=>{
     const min=+(p.kuota_minimum||1), max=Math.min(+(p.kuota_maksimum||p.stok||min),+p.stok);
-    $('#orderBox').innerHTML=`<div class="panel"><h4>Pesan Langsung</h4><label>Jumlah (${esc(p.satuan)})<input id="directQty" class="input" type="number" min="${min}" max="${max}" value="${min}" step="1"></label>
-      ${checkout.payment_enabled?'<label>Metode pembayaran<select id="directMethod" class="input"><option>Transfer Bank</option><option>QRIS</option><option>Tunai</option></select></label>':''}<label>Jadwal Pengiriman (opsional)<input id="directDate" class="input" type="date"></label><p class="muted">Total barang: <b id="directTotal">${rp(+p.harga*min)}</b>. ${checkout.payment_enabled?(checkout.dp_enabled?`DP ${checkout.dp_percent}% mengikuti pengaturan admin.`:'DP nonaktif; pembayaran penuh mengikuti petunjuk penjual.'):'Pembayaran dan biaya platform nonaktif; pemesanan dicatat tanpa biaya layanan.'}</p>
-      <button class="btn btn-primary" id="directSubmit">Checkout &amp; Hubungi Penjual</button></div>`;
-    $('#directQty').oninput=()=>$('#directTotal').textContent=rp(+p.harga*(+$('#directQty').value||0));
-    $('#directSubmit').onclick=async()=>{ try{ const result=await api('order-create',{method:'POST',body:{product_id:+id,jumlah:+$('#directQty').value,metode_dp:$('#directMethod')?.value||'',jadwal_kirim:$('#directDate').value}}); toast(result.payment_enabled?'Pesanan langsung tersimpan. Lanjutkan pembayaran sesuai status pesanan.':'Pesanan langsung tersimpan. Pembayaran gateway nonaktif; lanjutkan proses manual dengan penjual melalui chat.'); await openOrderChat(id,()=>{location.hash='#/dashboard/pembeli';}); }catch(e){toast(e.message);} };
+    const hitungBiaya=(subtotal)=>{
+      // Biaya penanganan sistem tetap Rp 10.000
+      return 10000;
+    };
+    const awalSubtotal = +p.harga * min;
+    const awalFee = 10000;
+    const qrisAdmin = checkout.qris_admin || 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=AGR-ID-BIAYA-PENANGANAN-10000';
+
+    $('#orderBox').innerHTML=`<div class="panel"><h4>Pesan Langsung</h4>
+      <label>Jumlah (${esc(p.satuan)})<input id="directQty" class="input" type="number" min="${min}" max="${max}" value="${min}" step="1"></label>
+      <label>Opsi Pengiriman / Pengambilan<select id="directDelivery" class="input">
+        <option value="Ambil di Tempat Penjual">📍 Ambil Langsung di Tempat Penjual (Scan QR Terima Barang)</option>
+        <option value="Agribus Cargo">Agribus Cargo</option>
+        <option value="JNE Logistics">JNE Logistics</option>
+        <option value="SiCepat Cold Chain">SiCepat Cold Chain</option>
+      </select></label>
+      <label>Jadwal Pengiriman / Pengambilan (opsional)<input id="directDate" class="input" type="date"></label>
+      
+      <!-- Rincian Biaya & QRIS Admin -->
+      <div class="order-fee-box" style="margin:12px 0;padding:12px 14px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Subtotal Barang:</span><b id="directSubtotal">${rp(awalSubtotal)}</b></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:#d97706;"><span>Biaya Penanganan Sistem (Admin):</span><b id="directFee">${rp(awalFee)}</b></div>
+        <hr style="border:0;border-top:1px dashed var(--line);margin:6px 0;">
+        <div style="display:flex;justify-content:space-between;font-size:1.05rem;"><span>Total yang Dibayar Pembeli:</span><b id="directGrandTotal" style="color:var(--green);">${rp(awalSubtotal + awalFee)}</b></div>
+        
+        <div style="margin-top:12px;padding:10px;background:#fef3c7;border:1px solid #fde68a;border-radius:10px;color:#92400e;">
+          <b style="display:block;margin-bottom:4px;">💳 Bayar Biaya Penanganan Sistem via QRIS Admin:</b>
+          <p style="font-size:0.8rem;margin:0 0 8px;">Scan QRIS di bawah ini untuk membayar biaya penanganan sistem <b><span id="qrisFeeText">${rp(awalFee)}</span></b> ke rekening admin resmi.</p>
+          <div style="text-align:center;padding:8px;background:#fff;border-radius:8px;display:inline-block;margin:0 auto;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
+            <img src="${esc(qrisAdmin)}" alt="QRIS Admin" style="width:150px;height:150px;display:block;">
+          </div>
+          <p style="font-size:0.75rem;margin:8px 0 0;color:#78350f;">${esc(checkout.rekening_admin||'')}</p>
+        </div>
+      </div>
+
+      <p class="muted small">Barang dibayar penuh kepada penjual (Tunai saat ambil di tempat / Transfer langsung). DP ditiadakan.</p>
+      <button class="btn btn-primary wide" id="directSubmit">Checkout &amp; Hubungi Penjual</button></div>`;
+
+    $('#directQty').oninput=()=>{
+      const qty = +$('#directQty').value || 0;
+      const sub = +p.harga * qty;
+      const fee = hitungBiaya(sub);
+      $('#directSubtotal').textContent = rp(sub);
+      $('#directFee').textContent = rp(fee);
+      $('#directGrandTotal').textContent = rp(sub + fee);
+      $('#qrisFeeText').textContent = rp(fee);
+    };
+
+    $('#directSubmit').onclick=async()=>{
+      try{
+        const result = await api('order-create',{method:'POST',body:{
+          product_id: +id,
+          jumlah: +$('#directQty').value,
+          metode_dp: 'QRIS Admin (Fee) + Langsung Penjual',
+          jadwal_kirim: $('#directDate').value,
+          ekspedisi: $('#directDelivery')?.value || 'Ambil di Tempat Penjual'
+        }});
+        toast('Pesanan berhasil dibuat! Silakan hubungi penjual dan simpan bukti transfer biaya penanganan admin.');
+        await openOrderChat(id,()=>{ location.hash='#/dashboard/pembeli'; });
+      }catch(e){ toast(e.message); }
+    };
   };
   const bt=$('#btnTawar'); if(bt) bt.onclick=()=>{
     $('#offerBox').innerHTML = `<div class="panel"><h4>Buat Penawaran Harga</h4>
@@ -687,6 +818,22 @@ renderers.akun = async () => {
       <button class="on" data-panel="profile" role="tab" aria-selected="true">Ubah Data Profil</button><button data-panel="bank" role="tab" aria-selected="false">Data Bank</button><button data-panel="password" role="tab" aria-selected="false">Ganti Password</button><button data-panel="seller" role="tab" aria-selected="false">Mode Penjual</button>
     </div>
     <section class="settings-panel" id="settings-profile"><h3>Data Profil &amp; Usaha</h3><p class="muted small">Lengkapi profil sebelum mengaktifkan mode Penjual.</p>
+      <div class="profile-photo-box" style="display:flex;align-items:center;gap:16px;margin:14px 0 18px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;">
+        <div id="uAvatarWrap" style="width:68px;height:68px;border-radius:50%;overflow:hidden;background:#e2ece6;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.6rem;color:var(--green);flex-shrink:0;border:2px solid var(--line);">
+          ${u.avatar ? `<img src="${esc(u.avatar)}" style="width:100%;height:100%;object-fit:cover;" id="uAvatarImg">` : `<span id="uAvatarInitial">${esc((u.nama||u.username||'U')[0].toUpperCase())}</span>`}
+        </div>
+        <div style="flex:1;">
+          <b style="font-size:0.95rem;display:block;">Foto Profil Pengguna</b>
+          <span class="muted small">Gunakan foto asli atau logo usaha (Maks 5 MB)</span>
+          <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">
+              📷 Unggah Foto Profil
+              <input type="file" id="uAvatarInput" accept="image/*" style="display:none">
+            </label>
+            <input type="hidden" id="pAvatar" value="${esc(u.avatar||'')}">
+          </div>
+        </div>
+      </div>
       <label>Nama Lengkap / Nama Usaha<input id="pNama" class="input" value="${esc(u.nama||'')}" autocomplete="name"></label>
       <label>Nomor Telepon / WhatsApp<input id="pPhone" class="input" value="${esc(u.no_hp||'')}" autocomplete="tel"></label>
       <label>Alamat Lengkap<textarea id="pAlamat" class="input" rows="2" autocomplete="street-address">${esc(u.alamat||'')}</textarea></label>
@@ -696,12 +843,29 @@ renderers.akun = async () => {
       <div class="grid2"><label>Latitude<input id="pLat" class="input" type="number" step="0.000001" value="${u.lat??''}"></label><label>Longitude<input id="pLng" class="input" type="number" step="0.000001" value="${u.lng??''}"></label></div>
       <button class="btn btn-outline" id="pGps">📍 Isi lokasi dari GPS</button><button class="btn btn-primary wide" id="pSave">Simpan Profil</button>
     </section>
-    <section class="settings-panel" id="settings-bank" hidden><h3>Data Pembayaran / Bank</h3><p class="muted small">Atur informasi pembayaran yang ditampilkan kepada pembeli.</p>
+    <section class="settings-panel" id="settings-bank" hidden><h3>Data Pembayaran / Bank</h3><p class="muted small">Atur informasi pembayaran &amp; QRIS yang ditampilkan kepada pembeli.</p>
       <label>Metode Pembayaran</label><div class="settings-methods">${['Transfer Bank','QRIS','Tunai'].map(m=>`<label class="settings-method"><input type="checkbox" name="payMethod" value="${m}" ${(bank.metode_dp||[]).includes(m)?'checked':''}> ${m}</label>`).join('')}</div>
       <label>Nama bank, nomor rekening, dan nama pemilik<input id="bankAccount" class="input" maxlength="160" value="${esc(bank.rekening||'')}" placeholder="Bank ABC · 1234567890 · Nama Pemilik"></label>
-      <label>Informasi QRIS (opsional)<input id="bankQris" class="input" maxlength="500" value="${esc(bank.qris||'')}" placeholder="URL gambar QRIS atau petunjuk pembayaran"></label>
-      <label>Petunjuk tunai (opsional)<textarea id="bankCash" class="input" rows="2" maxlength="300">${esc(bank.tujuan_tunai||'')}</textarea></label>
-      <button class="btn btn-primary wide" id="bankSave">Simpan Data Bank</button>
+      
+      <!-- Upload QRIS Penjual -->
+      <div class="qris-upload-box" style="margin:14px 0;padding:14px;background:var(--card);border:1px dashed var(--line);border-radius:14px;">
+        <b style="display:block;font-size:0.95rem;margin-bottom:4px;">Kode QRIS Pembayaran Toko / Penjual</b>
+        <p class="muted small" style="margin:0 0 10px;">Unggah gambar QRIS statis toko Anda agar pembeli dapat langsung scan &amp; transfer saat bertransaksi.</p>
+        <div id="qrisPreviewWrap" style="margin-bottom:10px;${bank.qris?'':'display:none;'}">
+          <img id="qrisImgPreview" src="${esc(bank.qris||'')}" alt="QRIS Toko" style="max-width:180px;max-height:180px;border-radius:10px;border:1.5px solid var(--line);display:block;">
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">
+            📤 Unggah Gambar QRIS
+            <input type="file" id="bankQrisFile" accept="image/*" style="display:none">
+          </label>
+          <span id="qrisUploadStatus" class="muted small"></span>
+        </div>
+        <input type="hidden" id="bankQris" value="${esc(bank.qris||'')}">
+      </div>
+
+      <label>Petunjuk tunai / ambil di tempat (opsional)<textarea id="bankCash" class="input" rows="2" maxlength="300" placeholder="Misal: Siap ambil di kebun/kandang, koordinasi jam buka 08.00-17.00">${esc(bank.tujuan_tunai||'')}</textarea></label>
+      <button class="btn btn-primary wide" id="bankSave">Simpan Data Pembayaran</button>
     </section>
     <section class="settings-panel" id="settings-password" hidden><h3>Keamanan Akun</h3><label>Password Lama<input id="kOld" class="input" type="password" autocomplete="current-password"></label>
       <label>Password Baru (min. 8 karakter)<input id="kNew" class="input" type="password" autocomplete="new-password"></label><div class="pw-meter"><i id="kBar"></i></div>
@@ -716,10 +880,49 @@ renderers.akun = async () => {
   });
   const initialTab=new URLSearchParams(location.hash.split('?')[1]||'').get('tab');
   const initialBtn=$(`#settingsMenu [data-panel="${initialTab}"]`); if(initialBtn)initialBtn.click();
-  const profileData=()=>({nama:$('#pNama').value,no_hp:$('#pPhone').value,alamat:$('#pAlamat').value,kota:$('#pKota').value,provinsi:$('#pProvinsi').value,tipe_penjual:$('#pTipe').value,npwp:$('#pNpwp').value,nib:$('#pNib').value,lat:$('#pLat').value||null,lng:$('#pLng').value||null});
+  const profileData=()=>({nama:$('#pNama').value,no_hp:$('#pPhone').value,alamat:$('#pAlamat').value,kota:$('#pKota').value,provinsi:$('#pProvinsi').value,tipe_penjual:$('#pTipe').value,npwp:$('#pNpwp').value,nib:$('#pNib').value,lat:$('#pLat').value||null,lng:$('#pLng').value||null,avatar:$('#pAvatar')?.value||null});
   const toggleOrg=()=>$('#pOrgFields').style.display=$('#pTipe').value&&$('#pTipe').value!=='Perorangan'?'':'none';
   $('#pTipe').onchange=toggleOrg;toggleOrg();
   $('#pGps').onclick=()=>{if(!navigator.geolocation){toast('Browser tidak mendukung geolokasi');return;}navigator.geolocation.getCurrentPosition(pos=>{$('#pLat').value=pos.coords.latitude.toFixed(6);$('#pLng').value=pos.coords.longitude.toFixed(6);},()=>toast('Izin lokasi tidak tersedia'));};
+  
+  // Handler upload Foto Profil
+  const inAvatar = $('#uAvatarInput');
+  if(inAvatar){
+    inAvatar.onchange = async()=>{
+      const file = inAvatar.files[0];
+      if(!file) return;
+      if(file.size > 5*1024*1024){ toast('Ukuran foto profil maksimal 5 MB'); return; }
+      toast('⏳ Mengunggah foto profil...');
+      try{
+        const url = await uploadCloud(file, 'public', 'product');
+        $('#pAvatar').value = url;
+        $('#uAvatarWrap').innerHTML = `<img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;" id="uAvatarImg">`;
+        toast('✅ Foto profil terunggah. Klik "Simpan Profil" untuk menyimpan.');
+      }catch(e){ toast('Gagal unggah foto profil: '+e.message); }
+    };
+  }
+
+  // Handler upload QRIS
+  const inQris = $('#bankQrisFile');
+  if(inQris){
+    inQris.onchange = async()=>{
+      const file = inQris.files[0];
+      if(!file) return;
+      if(file.size > 5*1024*1024){ toast('Ukuran berkas QRIS maksimal 5 MB'); return; }
+      $('#qrisUploadStatus').textContent = '⏳ Mengunggah QRIS...';
+      try{
+        const url = await uploadCloud(file, 'public', 'product');
+        $('#bankQris').value = url;
+        $('#qrisImgPreview').src = url;
+        $('#qrisPreviewWrap').style.display = 'block';
+        $('#qrisUploadStatus').textContent = '✅ QRIS siap disimpan!';
+        toast('✅ Gambar QRIS berhasil diunggah');
+      }catch(e){
+        $('#qrisUploadStatus').textContent = '❌ Gagal unggah';
+        toast('Gagal unggah QRIS: '+e.message);
+      }
+    };
+  }
   $('#pSave').onclick=async()=>{try{const r=await api('update-profile',{method:'POST',body:profileData()});S.user=r.user;updateNav();toast('Profil berhasil disimpan');renderers.akun();}catch(e){toast(e.message);}};
   $('#bankSave').onclick=async()=>{try{const metode_dp=[...document.querySelectorAll('[name="payMethod"]:checked')].map(x=>x.value);await api('seller-payment-settings',{method:'POST',body:{metode_dp,rekening:$('#bankAccount').value,qris:$('#bankQris').value,tujuan_tunai:$('#bankCash').value}});toast('Data pembayaran berhasil disimpan');}catch(e){toast(e.message);}};
   const activate=async(target)=>{try{const saved=await api('update-profile',{method:'POST',body:profileData()});S.user=saved.user;const r=await api('switch-role',{method:'POST',body:{role:target}});S.user=r.user;updateNav();toast(target==='penjual'?'Mode Penjual aktif':'Mode Pembeli aktif');location.hash='#/dashboard/'+target;}catch(e){toast(e.message);}};
@@ -956,10 +1159,18 @@ renderers.dashPenjual = async () => {
         o.status==='menunggu'?`<button class="btn btn-sm btn-primary tr" data-id="${o.id}">Terima</button> <button class="btn btn-sm btn-danger tol" data-id="${o.id}">Tolak</button>`:''];})) || '<p class="muted">Belum ada penawaran masuk.</p>';
     if(t==='pln') box.innerHTML=tbl(['Transaksi','Total','DP','Catatan','Bukti','Keputusan'],pel.map(x=>[`TX-${x.id}`,rp(x.harga_total),rp(x.dp),esc(x.catatan_pelunasan||'-'),x.bukti_transfer?`<a href="#" class="lbukti" data-bukti="${esc(x.bukti_transfer)}">Lihat bukti</a>`:'<span class="muted">(tanpa file)</span>',
       `<button class="btn btn-sm btn-primary ok" data-id="${x.id}">Setuju</button> <button class="btn btn-sm btn-danger no" data-id="${x.id}">Tolak</button>`])) || '<p class="muted">Tidak ada antrean pelunasan.</p>';
-    if(t==='rpt') box.innerHTML=tbl(['ID','Total','Potongan Platform','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada transaksi.</p>';
+    if(t==='rpt') box.innerHTML=tbl(['ID','Total','Potongan Platform','Status','Tanggal','Serah Terima'],tx.map(x=>[
+      x.id,
+      rp(x.harga_total),
+      rp(x.potongan_platform||0),
+      badge(x.status),
+      (x.created_at||'').slice(0,10),
+      x.status!=='completed' ? `<button class="btn btn-sm btn-outline btn-scan-pickup" data-id="${x.id}">📷 Validasi Terima Barang</button>` : '✅ Selesai'
+    ])) || '<p class="muted">Belum ada transaksi.</p>';
     bindKartu();
     bindFotoEdit();
     bindSellerActions();
+    box.querySelectorAll('.btn-scan-pickup').forEach(b=>b.onclick=()=>modalScanTerimaBarang(b.dataset.id));
     box.querySelectorAll('.tr,.tol').forEach(b=>b.onclick=async()=>{ try{ await api('offer-respond',{method:'POST',body:{id:+b.dataset.id,status:b.classList.contains('tr')?'terima':'ditolak'}}); toast('Penawaran '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.ok,.no').forEach(b=>b.onclick=async()=>{ try{ await api('pelunasan-respond',{method:'POST',body:{transaction_id:+b.dataset.id,keputusan:b.classList.contains('ok')?'setuju':'tolak'}}); toast('Pelunasan '+b.textContent.toLowerCase()); renderers.dashPenjual(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.lbukti').forEach(a=>a.onclick=async e=>{ e.preventDefault(); try{ const r=await api('media-private-url',{qs:'public_id='+encodeURIComponent(a.dataset.bukti)}); window.open(r.url,'_blank'); }catch(err){toast(err.message);} });
@@ -976,31 +1187,55 @@ renderers.dashPembeli = async () => {
   const show=t=>{ $('#tabsB').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); const box=$('#tabB');
     if(t==='ofr') box.innerHTML=tbl(['ID','Tawaran','Jumlah','Status','Aksi'],ofr.map(o=>[o.id,rp(o.harga_tawar),o.jumlah,badge(o.status),
       o.status==='diterima'?`<button class="btn btn-sm btn-primary bk" data-id="${o.id}" data-p="${o.product_id}" data-h="${o.harga_tawar}" data-j="${o.jumlah}">Checkout Penawaran</button>`:''])) || '<p class="muted">Belum ada penawaran. Kirim penawaran dari halaman produk.</p>';
-    if(t==='trx') box.innerHTML=tbl(['ID','Total','DP','Metode','Status','Aksi'],tx.map(x=>{ const aksi=[];
+    if(t==='trx') box.innerHTML=tbl(['ID','Total','DP','Metode','Status','Aksi','Bukti Ambil'],tx.map(x=>{ const aksi=[];
       if(['dp_pending','menunggu_pembayaran'].includes(x.status)) aksi.push(`<button class="btn btn-sm btn-primary pay" data-id="${x.id}" data-dp="${x.dp}">${+x.dp>0?'Bayar DP':'Bayar Penuh'}</button>`);
       if(x.status==='dp_paid') aksi.push(`<button class="btn btn-sm btn-primary pay" data-id="${x.id}" data-dp="0">Upload Bukti Pelunasan</button>`);
       if(x.status==='dikirim') aksi.push(`<button class="btn btn-sm btn-success done" data-id="${x.id}">Terima & Selesai</button>`);
       if(['completed','lunas'].includes(x.status)) aksi.push(`<button class="btn btn-sm btn-outline rate" data-id="${x.id}" data-to="${x.seller_id}">★ Rating</button>`);
-      return [x.id,rp(x.harga_total),rp(x.dp),esc(x.metode_bayar||'-'),badge(x.status),aksi.join(' ')];})) || '<p class="muted">Belum ada transaksi.</p>';
+      
+      const qrBtn = `<button class="btn btn-sm btn-outline btn-show-pickup-qr" data-id="${x.id}" title="Tunjukkan QR ini ke penjual saat ambil barang">📱 QR Ambil</button>`;
+      return [x.id,rp(x.harga_total),rp(x.dp),esc(x.metode_bayar||'-'),badge(x.status),aksi.join(' '),qrBtn];})) || '<p class="muted">Belum ada transaksi.</p>';
     if(t==='rpt') box.innerHTML=tbl(['ID','Total','DP','Platform Fee','Status','Tanggal'],tx.map(x=>[x.id,rp(x.harga_total),rp(x.dp),rp(x.potongan_platform||0),badge(x.status),(x.created_at||'').slice(0,10)])) || '<p class="muted">Belum ada laporan.</p>';
     if(t==='fav') box.innerHTML=tbl(['Tipe','Target','Aksi'],favs.map(f=>[f.target_type,'#'+f.target_id,`<a class="btn btn-sm btn-outline" href="#/produk/${f.target_id}">Buka</a>`])) || '<p class="muted">Belum ada favorit.</p>';
     box.querySelectorAll('.bk').forEach(b=>b.onclick=()=>formBooking(b,+b.dataset.id,+b.dataset.p,+b.dataset.h,+b.dataset.j));
     box.querySelectorAll('.pay').forEach(b=>b.onclick=()=>formBayar(+b.dataset.id,+b.dataset.dp));
     box.querySelectorAll('.done').forEach(b=>b.onclick=async()=>{ try{ await api('tx-complete',{method:'POST',body:{transaction_id:+b.dataset.id}}); toast('Transaksi selesai — beri rating penjual!'); renderers.dashPembeli(); }catch(e){toast(e.message);} });
     box.querySelectorAll('.rate').forEach(b=>b.onclick=()=>formRating(+b.dataset.id,+b.dataset.to));
+    box.querySelectorAll('.btn-show-pickup-qr').forEach(b=>b.onclick=()=>modalTampilQRPembeli(b.dataset.id));
   };
   $('#tabsB').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('ofr');
 };
 async function formBooking(btn,oid,pid,h,j){
   const total=Math.round(h*j);
-  const cfg=await api('checkout-config').catch(()=>({payment_enabled:true,dp_enabled:true,dp_percent:20}));
-  btn.closest('td').innerHTML=`<div class="panel">${cfg.payment_enabled?`<label>Metode pembayaran<select id="bdp" class="input"><option>Transfer Bank</option><option>QRIS</option><option>Tunai</option></select></label>`:''}
-   <label>Jadwal Pengiriman<input id="bdk" class="input" type="date"></label>
-   <label>Ekspedisi<select id="bdx" class="input"><option>Agribus Cargo</option><option>JNE Logistics</option><option>SiCepat Cold Chain</option></select></label>
-   <p class="muted">${!cfg.payment_enabled?'Admin menonaktifkan pembayaran dan seluruh biaya layanan.':cfg.dp_enabled?`Estimasi DP ${cfg.dp_percent}%: <b>${rp(Math.round(total*cfg.dp_percent/100))}</b> dari total ${rp(total)}.`:`DP dinonaktifkan admin. Pembayaran penuh dihitung dari total ${rp(total)}.`} Perhitungan final dilakukan server.</p>
-   <button class="btn btn-primary" id="bdgo">Checkout &amp; Hubungi Penjual</button></div>`;
-  $('#bdgo').onclick=async()=>{ try{ const r=await api('booking-create',{method:'POST',body:{offer_id:oid,product_id:pid,jumlah:j,metode_dp:$('#bdp')?.value||'',jadwal_kirim:$('#bdk').value,ekspedisi:$('#bdx').value}});
-    toast(+r.booking.dp>0?`Pesanan dibuat dengan DP ${rp(r.booking.dp)}.`:cfg.payment_enabled?'Pesanan dibuat tanpa DP. Pembayaran penuh mengikuti status transaksi.':'Pesanan dibuat tanpa biaya layanan. Lanjutkan proses manual dengan penjual melalui chat.'); await openOrderChat(pid,()=>renderers.dashPembeli()); }catch(e){toast(e.message);} };
+  const cfg=await api('checkout-config').catch(()=>({payment_enabled:true,dp_enabled:false,dp_percent:0,fee_flat:10000}));
+  const feeAdmin = 10000;
+  const qrisAdmin = cfg.qris_admin || 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=AGR-ID-BIAYA-PENANGANAN-10000';
+  btn.closest('td').innerHTML=`<div class="panel">
+   <label>Opsi Pengiriman / Pengambilan<select id="bdx" class="input">
+     <option value="Ambil di Tempat Penjual">📍 Ambil Langsung di Tempat Penjual (Scan QR Terima Barang)</option>
+     <option value="Agribus Cargo">Agribus Cargo</option>
+     <option value="JNE Logistics">JNE Logistics</option>
+     <option value="SiCepat Cold Chain">SiCepat Cold Chain</option>
+   </select></label>
+   <label>Jadwal Pengiriman / Pengambilan<input id="bdk" class="input" type="date"></label>
+   
+   <div style="margin:10px 0;padding:12px;background:var(--card);border:1.5px solid var(--line);border-radius:10px;">
+     <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Harga Barang:</span><b>${rp(total)}</b></div>
+     <div style="display:flex;justify-content:space-between;color:#d97706;margin-bottom:4px;"><span>Biaya Penanganan Sistem:</span><b>${rp(feeAdmin)}</b></div>
+     <hr style="border:0;border-top:1px dashed var(--line);margin:6px 0;">
+     <div style="display:flex;justify-content:space-between;font-size:1.02rem;"><span>Total Transaksi:</span><b style="color:var(--green);">${rp(total + feeAdmin)}</b></div>
+     
+     <div style="margin-top:10px;padding:10px;background:#fef3c7;border-radius:8px;border:1px solid #fde68a;text-align:center;">
+       <b style="display:block;font-size:0.85rem;color:#92400e;margin-bottom:6px;">💳 Bayar Biaya Penanganan Admin via QRIS (${rp(feeAdmin)})</b>
+       <img src="${esc(qrisAdmin)}" alt="QRIS Admin" style="width:130px;height:130px;background:#fff;padding:6px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,0.1);display:inline-block;">
+       <p style="font-size:0.75rem;color:#78350f;margin:6px 0 0;">${esc(cfg.rekening_admin||'QRIS Admin AGR.BIZ.ID')}</p>
+     </div>
+   </div>
+
+   <p class="muted small">DP dinonaktifkan. Nilai barang ${rp(total)} dibayarkan langsung kepada penjual (tunai saat ambil barang / transfer ke rekening penjual).</p>
+   <button class="btn btn-primary wide" id="bdgo">Checkout &amp; Hubungi Penjual</button></div>`;
+  $('#bdgo').onclick=async()=>{ try{ const r=await api('booking-create',{method:'POST',body:{offer_id:oid,product_id:pid,jumlah:j,metode_dp:'QRIS Admin (Fee) + Langsung Penjual',jadwal_kirim:$('#bdk').value,ekspedisi:$('#bdx').value}});
+    toast('Pesanan berhasil dibuat! Silakan hubungi penjual dan simpan bukti transfer biaya penanganan admin.'); await openOrderChat(pid,()=>renderers.dashPembeli()); }catch(e){toast(e.message);} };
 }
 function formBayar(txId,dp){
   const td=$(`.pay[data-id="${txId}"]`).closest('td');
